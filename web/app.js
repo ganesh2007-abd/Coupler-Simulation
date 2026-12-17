@@ -40,12 +40,13 @@ function controls(){
       (c.launch==='B'?'':field('power1'))+(c.launch==='A'?'':field('power2'))+(c.launch==='Coherent'?field('phase'):'') )+
     (f?section('Fusion geometry','fusion',fields('join waist pitch')+field('profile')+
       (c.profile==='Custom'?field('custom'):c.profile!=='Uniform'?field('transition'):'')):
-      section('Polished joint','polish',hint('Set transfer from measurements. The 10% default is illustrative. Radii describe curved polishing blocks.')+fields('cross r1 r2 depth1 depth2 angle offset gap film')))+
+      section('Polished joint','polish',(c.curve?hint('Measured curve · '+labels[c.curve.axis]+' from '+c.curve.points[0][0]+' to '+c.curve.points.at(-1)[0]+'. Replaces cross transfer and other joint loss.')+'<button type="button" id="clearcurve">Clear response curve</button>':hint('Set transfer from measurements. The 10% default is illustrative. Radii describe curved polishing blocks.')+field('cross'))+fields('r1 r2 depth1 depth2 angle offset gap film')))+
     section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 ncore1 ncore2 nclad1 nclad2')+hint('Step-index leads. Specify diameters in µm and indices at the selected wavelength.'))+
-    section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection other')+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
+    section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
     (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
     section('Process record','file',hint('For your lab record only. These fields do not change optical predictions. Zero means unspecified for process settings.')+
       fields('material polarization temperature '+(f?'furnace zone duration speed pull cooling':'roughness adhesive medium')+' notes'))
+  if($('#clearcurve'))$('#clearcurve').onclick=()=>{draft.curve=null;controls();run()}
   all('details').forEach(el=>el.ontoggle=()=>{const n=el.querySelector('summary').textContent;if(el.open)opened.add(n);else opened.delete(n)})
   all('[data-key]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.key

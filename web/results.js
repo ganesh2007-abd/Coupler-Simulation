@@ -21,6 +21,7 @@ export function render(c,r){
     ${losses.map(([k,v])=>`<div class="loss"><span>${k}</span><div><i style="width:${100*v/Math.max(1e-12,...losses.map(l=>l[1]))}%"></i></div><b>${num(v,5)}</b></div>`).join('')}
     <div class="row sum">Total lost <b>${num(losses.reduce((s,l)=>s+l[1],0),6)}</b></div></article></div>
     <article class="panel"><h2>${icon('info')}${r.model}</h2><p>Illustrative inputs · No experimental verification. ${r.warnings.map(esc).join(' ')}</p>
+    ${g.cross!=null?`<p>Interpolated cross transfer ${num(g.cross)}% · Other joint loss ${num(g.other)} dB</p>`:''}
     <div class="facts">${(fusion?[
       ['Peak κ',num(g.kappa,6)+' rad/mm'],['Effective length',num(g.integrated)+' mm'],['Even / odd index',g.even?num(g.even,7)+' / '+num(g.odd,7):'—'],['Grid spacing',g.cell?num(g.cell,5)+' µm':'—']
     ]:[['Projected overlap',num(g.area)+' µm²'],['Normal spacing',num(g.normal)+' µm'],['Polish spans',num(g.one.span)+' / '+num(g.two.span)+' mm'],['Residual cladding',num(g.one.residual)+' / '+num(g.two.residual)+' µm']]).concat([

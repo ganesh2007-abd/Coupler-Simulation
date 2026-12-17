@@ -31,11 +31,12 @@ const exports=`<div class="tools"><button id="dataset">Results CSV</button><butt
 const input=(key,label,value,min=0,max=100,step='any')=>`<label>${label}<input type="number" step="${step}" min="${min}" max="${max}" name="${key}" value="${value}" required></label>`
 function study(last,apply,schema){
   const c=last.params, fusion=c.method==='fusion'
-  const vars=(fusion?['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),'detune']:['angle','r1','r2','depth1','depth2','offset','gap','cross']).concat(['length1','length2','radiation','bend1','connector2','other'])
+  const curve=!fusion&&c.curve
+  const vars=(fusion?['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),'detune']:curve?[curve.axis]:['angle','r1','r2','depth1','depth2','offset','gap','cross']).concat(['length1','length2','radiation','bend1','connector2'],curve?[]:['other'])
   const label=k=>labels[k]+' ('+(schema.fields[k][3]||'index')+')'
   const axis=(id,optional)=>`<div class="inputs"><label>${optional?'Second variable':'First variable'}<select name="${id}">${optional?'<option value="">None</option>':''}${vars.map(k=>`<option value="${k}">${label(k)}</option>`).join('')}</select></label><div id="${id}bounds" class="inputs"></div></div>`
   $('#view').innerHTML=`<article class="panel"><h2>${icon('studies')}Parameter study</h2>
-    <p>${c.ports} · ${c.wave} nm · ${last.result.model}. All other inputs stay fixed. ${fusion?'Grid search ranks the closest splits within the loss limit.':'Cut parameters change the projected overlap. The supplied transfer fraction stays fixed unless selected.'}</p>
+    <p>${c.ports} · ${c.wave} nm · ${last.result.model}. All other inputs stay fixed. ${fusion||curve?'Grid search ranks the closest splits within the loss limit.':'Cut parameters change the projected overlap. The supplied transfer fraction stays fixed unless selected.'}</p>
     <form id="workflow"><div class="inputs"><label>Method<select name="method"><option>Grid search</option><option>Uniform tolerances</option></select></label>${input('count','Points per axis',31,2,400,1)}<div id="seed"></div></div>
     ${axis('x',false)}${axis('y',true)}
     <div class="inputs">${input('target','Target output 1 (%)',50)}${input('tolerance','Tolerance (± points)',2)}${input('max_loss','Max excess loss (dB)',1)}</div><p>Up to 400 points. Tolerances sample independent uniform distributions across the given ranges. Invalid samples count as failures.</p>
@@ -52,6 +53,7 @@ function study(last,apply,schema){
       if(k==='medium')high=1.4
       if(k==='depth1'||k==='depth2')high=(c['clad'+k.at(-1)]-c['core'+k.at(-1)])/2
       if(v<0)[low,high]=[high,low]
+      if(curve&&k===curve.axis){low=curve.points[0][0];high=curve.points.at(-1)[0]}
       $('#'+id+'bounds').innerHTML=input(id+'1','From',num(low,6),min,max)+input(id+'2','To',num(high,6),min,max)
       if(id==='y'&&k&&$('[name=count]').value>20)$('[name=count]').value=11
     }
@@ -103,6 +105,7 @@ function lab(last,apply){
     <p>${c.ports} · ${c.wave} nm · Input A only · ${last.result.model}. Use one device geometry, polarization and reference plane per data set. Keep the unused input terminated.</p>
     <p>Enter independent readings with set <b>validation</b> to test the model. Optional <b>calibration</b> rows at the configured wavelength fit other joint loss${c.method==='polish'?' and cross transfer':''}. Only validation rows contribute to error metrics.</p>
     <form id="workflow"><div class="tools"><button type="button" id="load">Import CSV</button><button type="button" id="template">Blank template</button></div>
+    ${c.method==='polish'?'<p><b>Response curve</b> · Append a column named r1, r2 (mm), depth1, depth2, gap, film, offset (µm), angle (°), roughness or wave (nm). Supply at least two distinct calibration positions. Hold other conditions fixed. For wavelength sweeps repeat wave_nm in wave. Use the text area or import a CSV.</p>':''}
     <textarea name="data" required aria-label="Measurements CSV" rows="7" spellcheck="false">${header}\n</textarea>
     <div class="inputs">${['ID','Set','nm','Input mW','Out 1 mW','Out 2 mW'].map((n,i)=>`<label>${n}${i===1?'<select id="m1"><option>validation</option><option>calibration</option></select>':`<input id="m${i}" value="${i===2?c.wave:i===3?c.power1:''}">`}</label>`).join('')}<button type="button" id="append">Add row</button></div>
     ${buttons('Compare readings')}</article>`
@@ -120,10 +123,14 @@ function lab(last,apply){
     const res=await api('measure',{params:c,data},signal)
     if(!$('#workflow textarea'))return
     $('#analysis').innerHTML=facts([['Validation rows',res.valid],['MAE (mW)',num(res.mae,6)],['RMSE (mW)',num(res.rmse,6)],['Calibration rows',res.rows.length-res.valid]])+
-      (Object.keys(res.fit).length?`<p>Fitted ${Object.keys(res.fit).map(k=>labels[k]+' = '+num(res.fit[k],6)+(k==='cross'?'%':' dB')).join(' · ')} <button id="usefit">Apply fit</button></p>`:'')+
+      (res.fit.curve?`<p>${res.fit.curve.points.length} calibration positions · ${labels[res.fit.curve.axis]}. Applying selects the first position if the current value lies outside the measured range. <button id="usefit">Apply curve</button></p>`:Object.keys(res.fit).length?`<p>Fitted ${Object.keys(res.fit).map(k=>labels[k]+' = '+num(res.fit[k],6)+(k==='cross'?'%':' dB')).join(' · ')} <button id="usefit">Apply fit</button></p>`:'')+
       `<div id="measured"></div><p>Rows in CSV order. Error statistics pool both outputs on validation rows. ${esc(res.warnings.join(' '))}</p>${exports}${table(res.rows)}`
     chart($('#measured'),res.rows.map((v,i)=>[i+1,v.out1_mw,v.predicted1,v.out2_mw,v.predicted2]),['Meter 1','Model 1','Meter 2','Model 2'],'Row','Power (mW)')
-    if($('#usefit'))$('#usefit').onclick=()=>apply({...c,...res.fit}).catch(e=>toast(e.message))
+    if($('#usefit'))$('#usefit').onclick=()=>{
+      const params={...c,...res.fit},curve=params.curve
+      if(curve&&(params[curve.axis]<curve.points[0][0]||params[curve.axis]>curve.points.at(-1)[0]))params[curve.axis]=curve.points[0][0]
+      apply(params).catch(e=>toast(e.message))
+    }
     exportResults(last,{data},res)
   })
 }

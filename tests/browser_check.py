@@ -1,0 +1,107 @@
+"""Run from the project root with python -m tests.browser_check."""
+from threading import Thread
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from server import Handler, ThreadingHTTPServer
+from playwright.sync_api import sync_playwright
+
+
+def check(page):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(15000)
+    page.goto(url)
+    loc = page.locator
+    click = page.click
+
+    def ready():
+        page.wait_for_selector("#status.ok")
+        assert page.is_visible("#drawing")
+
+    ready()
+    for view in ["Side","Section","3D","Top"]:
+        click(f'[data-view="{view}"]')
+    click('[data-value="2×2"]')
+    ready()
+    page.select_option('select[name="launch"]', "Coherent")
+    ready()
+    page.fill('[name="phase"]', "90")
+    assert page.is_disabled("#save")
+    click("#run")
+    ready()
+    click('[data-value="polish"]')
+    ready()
+    assert "Projected overlap" in page.inner_text("#view")
+    page.fill('[name="depth1"]', "61")
+    click("#run")
+    page.wait_for_selector("#alert")
+    assert "core" in page.inner_text("#alert")
+    click('[data-value="1×2"]')
+    page.fill('[name="depth1"]', "55")
+    click("#run")
+    ready()
+    click("nav button:nth-child(2)")
+    page.select_option('[name="y"]',"r1")
+    page.fill('[name="count"]', "3")
+    click("#workflow .primary")
+    page.wait_for_selector(".heat")
+    assert loc(".heat rect").count() == 9
+    page.select_option('[name="method"]',index=1)
+    click("#workflow .primary")
+    page.wait_for_selector("#studyplot svg")
+    click("nav button:nth-child(3)")
+    page.fill("textarea","id,set,wave_nm,input_mw,out1_mw,out2_mw\nA,calibration,1550,1,.6,.2\nB,validation,1550,1,.5,.3")
+    click("#workflow .primary")
+    page.wait_for_selector("#usefit")
+    assert "0.1" in page.inner_text("#analysis")
+    click("#usefit")
+    ready()
+    click("nav button:nth-child(3)")
+    page.fill("textarea","id,set,wave_nm,input_mw,out1_mw,out2_mw,r1\nA,calibration,1550,1,.6,.2,20\nB,calibration,1550,1,.5,.3,30")
+    click("#workflow .primary")
+    click("#usefit")
+    ready()
+    assert "Interpolated cross transfer" in page.inner_text("#view")
+    click("#clearcurve")
+    ready()
+    page.once("dialog", lambda dialog: dialog.accept("Test run"))
+    click("#save")
+    click("nav button:nth-child(4)")
+    assert "Test run" in page.inner_text("#view")
+    click('button[data-row="0"]')
+    ready()
+    click("#reset")
+    ready()
+    click("#export")
+    with page.expect_download() as download:
+        click("#json")
+    assert download.value.suggested_filename.endswith(".json")
+    click("#close")
+    click("nav button:nth-child(4)")
+    with page.expect_file_chooser() as chooser:
+        click("#import")
+    chooser.value.set_files(download.value.path())
+    ready()
+    click("#export")
+    click("#report")
+    with TemporaryDirectory() as tmp:
+        report = Path(tmp)/"report.pdf"
+        page.pdf(path=str(report), format="A4")
+        assert report.stat().st_size > 5000
+    for width in (1366,390):
+        page.set_viewport_size(dict(width=width,height=800))
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server, sync_playwright() as p:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        Thread(target=server.serve_forever,daemon=True).start()
+        browser = p.chromium.launch(timeout=120000)
+        try:
+            check(browser.new_page())
+            print("Browser workflows passed")
+        finally:
+            browser.close()
+            server.shutdown()

@@ -83,7 +83,17 @@ def simulate(params=None, *, trace=True, steps=240):
     else:
         geometry = polished(c)
         model = "Polished faces · specified forward transfer"
-        warnings.append("Cross transfer is a supplied power fraction, not predicted from the cut. Re-measure after geometry, wavelength or polarization changes.")
+        if c["curve"]:
+            axis = c["curve"]["axis"]
+            xp, total_gain, coupled_gain = np.array(c["curve"]["points"]).T
+            trans = np.interp(c[axis],xp,total_gain)
+            c["cross"] = min(100.,100*np.interp(c[axis],xp,coupled_gain)/trans)
+            c["other"] = loss(trans)
+            geometry.update(cross=c["cross"], other=c["other"])
+            model = "Polished faces · empirical response curve"
+            warnings.append(f"Interpolated in {axis} between supplied calibration samples. Reverse launch assumes symmetric transfer.")
+        else:
+            warnings.append("Cross transfer is a supplied power fraction, not predicted from the cut. Re-measure after geometry, wavelength or polarization changes.")
         if active == "Coherent":
             warnings.append("Coherent outputs assume a symmetric quadrature phase. Power-only measurements cannot establish phase.")
         t, r = np.sqrt(1-c["cross"]/100), 1j*np.sqrt(c["cross"]/100)

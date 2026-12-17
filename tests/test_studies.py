@@ -19,6 +19,19 @@ def test_validation_only():
     assert r["fit"] == {} and r["rows"][0]["percent2"] is None
 
 
+def test_response_curve():
+    rows = HEADER.strip()+",r1\na,calibration,1550,1,.8,.1,20\nb,calibration,1550,1,.4,.3,30\nc,validation,1550,1,.6,.2,25"
+    r = measurements(C,rows)
+    assert r["valid"] == 1 and r["rmse"] < 1e-12
+    fitted = C | r["fit"]
+    s = study(fitted,dict(r1=[20,30]),count=3,max_loss=5)
+    assert s["rows"][1]["split"] == pytest.approx(75)
+    with pytest.raises(ValueError,match="outside the measured"):
+        measurements(fitted | dict(r1=31),rows)
+    with pytest.raises(ValueError,match="Fixed conditions"):
+        measurements(fitted | dict(angle=45),rows)
+
+
 @pytest.mark.parametrize("line", ["a,calibration,1550,1,1,1","a,test,1550,1,0,0",
                                    "a,validation,1550,1,-1,1","a,validation,1310,1,.2,.2"])
 def test_bad_data(line):

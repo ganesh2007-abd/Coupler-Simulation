@@ -39,7 +39,41 @@ for i in "12":
         FIELDS[key+i] = spec
 
 DEFAULTS = {k:v[0] for k,v in {**FIELDS, **CHOICES}.items()}
-DEFAULTS.update(notes="", custom="0, 1, 1, 0", polarization="Unspecified", material="Silica example")
+DEFAULTS.update(notes="", custom="0, 1, 1, 0", polarization="Unspecified", material="Silica example", curve=None)
+CURVE_AXES = ("r1","r2","depth1","depth2","angle","gap","offset","film","roughness","wave")
+
+
+def reference(c, axis):
+    keys = set(CURVE_AXES) | {"medium","adhesive","material","temperature","polarization"}
+    keys.update(k+i for k in ("core","clad","ncore","nclad") for i in "12")
+    return {key:c[key] for key in sorted(keys-{axis})}
+
+
+def check_curve(c):
+    curve = c["curve"]
+    if curve is None:
+        return
+    if not isinstance(curve,dict) or curve.get("axis") not in CURVE_AXES:
+        raise ValueError("Invalid response curve.")
+    axis = curve["axis"]
+    pts = curve.get("points")
+    if not isinstance(pts,list) or not 2 <= len(pts) <= 200:
+        raise ValueError("Supply at least two distinct calibration positions.")
+    previous = -1e9
+    for row in pts:
+        if (not isinstance(row,list) or len(row)!=3 or
+                not all(type(v) in (float,int) and isfinite(v) for v in row)):
+            raise ValueError("Invalid response curve samples.")
+        x, total, coupled = row
+        if not (FIELDS[axis][1] <= x <= FIELDS[axis][2] and previous < x
+                and 1e-10 <= total <= 1 and 0 <= coupled <= total):
+            raise ValueError("Calibration points must be ordered and passive.")
+        previous = x
+    if c["method"] == "polish":
+        if curve.get("fixed") != reference(c,axis):
+            raise ValueError("Fixed conditions changed. Clear the response curve or restore its reference conditions.")
+        if not pts[0][0] <= c[axis] <= pts[-1][0]:
+            raise ValueError(f"{axis} is outside the measured range {pts[0][0]}–{pts[-1][0]}.")
 
 
 def config(params):
@@ -73,4 +107,5 @@ def config(params):
                 raise ValueError("Waist index must exceed the surrounding index.")
         if c["profile"] in ("Linear shoulders","Cosine shoulders") and c["transition"]*2 > c["join"]:
             raise ValueError("Two transitions must fit inside the join.")
+    check_curve(c)
     return c
