@@ -267,3 +267,35 @@ body:has(#geometry.expanded){overflow:hidden}
   #geometry.expanded .zoom{bottom:calc(var(--transport-height) + 4px)}
 }
 @media print{#geometry #fullscreen{display:none}}
+
+/* Joint inspection */
+#geometry #focusJoint{background:#183d5d;border:1px solid #366284;gap:7px;color:#cdeeff;padding:5px 10px;margin-right:3px}
+#geometry #focusJoint:hover,#geometry #focusJoint[aria-pressed="true"]{background:#25587d;border-color:#63beee;color:white}
+#geometry .zoom{align-items:center}
+#jointData{margin:67px 22px 0;display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:24px;align-items:center;color:#b4c9e1;background:#07172c88;padding:14px 20px;border-radius:12px;border:1px solid #ffffff1f;font-size:13px}
+#geometry.joint-view:not(.expanded) .stage{margin:0 auto 44px}
+#geometry.expanded #jointData{margin:20px 24px 0;flex:none;font-size:15px;padding:19px 24px}
+#jointData strong{font-weight:600;letter-spacing:.05px;font-variant-numeric:tabular-nums;color:#eef7ff}
+.channel{--tint:#42d5ff;display:grid;grid-template-columns:auto auto;gap:7px 4px;align-items:center}
+.channel:nth-child(2){--tint:#ffbd53}
+.channel span{color:var(--tint);font-weight:600}
+.channel strong{text-align:right}
+.channel div{grid-column:1/-1;height:6px;background:#ffffff16;border-radius:8px;overflow:hidden}
+.channel i{height:100%;display:block;background:var(--tint);border-radius:8px}
+.exchange{border-left:1px solid #ffffff26;padding-left:22px;display:grid;gap:3px}
+@container (max-width:760px){
+ #jointData,#geometry.expanded #jointData{font-size:12px;padding:10px;gap:12px;margin-left:10px;margin-right:10px}
+ .exchange{padding-left:10px}
+ #geometry .caption{font-size:11px;max-width:45%}
+}
+@container (max-width:570px){
+ #geometry .caption{display:none}
+ #geometry .zoom{left:50%;right:auto;transform:translateX(-50%)}
+ #jointData,#geometry.expanded #jointData{margin-top:51px;grid-template-columns:1fr 1fr;gap:8px}
+ #geometry.expanded #jointData{margin-top:9px}
+ .channel{font-size:11px;gap:4px}
+ .exchange{border:none;grid-column:1/-1;display:flex;justify-content:space-between;padding:0;font-size:11px}
+}
+@media (max-height:520px){
+ #geometry.expanded #jointData{margin-top:5px;padding:6px 12px;font-size:12px}
+}

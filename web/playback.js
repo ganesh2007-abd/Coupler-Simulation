@@ -1,4 +1,5 @@
 import {$,all,icon,num,fixed,modal} from './shared.js'
+import {jointUpdate} from './joint.js'
 
 // Playback time is illustrative. The solver supplies powers in mW at each
 // boundary, the axial trace in a taper, and one transfer at a crossing.
@@ -43,6 +44,10 @@ function powers(r,t){
 // Follow the exact centerline of each glass channel. Map both channels to
 // common stage times, even when their projected lengths differ after rotation.
 function sampleGuide(el){
+  if(!el.dataset.waist&&el.tagName==='path'){
+    const first=el.getPointAtLength(0),last=el.getPointAtLength(el.getTotalLength())
+    return t=>({x:mix(first.x,last.x,t),y:mix(first.y,last.y,t)})
+  }
   if(el.tagName==='polyline'){
     const pts=Array.from(el.points)
     return t=>{
@@ -71,7 +76,7 @@ export function playback(r,colors,restart){
   if(!r.flow){
     $('.transport').hidden=toggle.hidden=true
     $('#caption').textContent='Restart the local server to enable playback.'
-    return {layout(){}}
+    return {layout(){},seek(){}}
   }
   const stages=regions(r), peak=Math.max(...stages.map(s=>s.amount))
   const highest=stages.filter(s=>s.amount===peak)
@@ -80,11 +85,24 @@ export function playback(r,colors,restart){
     `<span>${icon('check',15)} Lossless</span><b>No power removed</b>`
   largest.classList.toggle('lossless',!peak)
   largest.onclick=()=>inspect(stages,r)
+  const summary=largest.innerHTML, joint=stages[1]
+  const jointSummary=`<span>${icon('loss',15)} Joint loss</span><b>${lossText(joint.amount)}${joint.amount?' · '+joint.entries[0][0]:''}</b>`
+  const updateJoint=jointUpdate(panel,r)
+  let detail=false
   let t=0, playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
   let launching=restart&&playing, painted=0
   let view,zoom,dx,dy,tracks=[],scale=1,last=0,frame=0,guide
-  const table=Array.from({length:samples+1},(_,j)=>powers(r,j/samples))
-  const light=table.map(p=>p.map(v=>v<=1e-14*r.input?0:Math.sqrt(v/r.input)))
+  // Stretch the join to the entire playback loop in the close-up. Its short
+  // entrance and exit margins show boundary powers, without extra lead loss.
+  function readPower(u){
+    if(!detail)return powers(r,u)
+    if(!r.trace)return u<.5?r.flow.entry:r.flow.exit
+    if(u<1/14)return r.flow.entry
+    if(u>=13/14)return r.flow.exit
+    return powers(r,.29+.42*u)
+  }
+  const positions=Array.from({length:samples+1},(_,j)=>j/samples)
+  let light
   const background=document.createElement('canvas')
   const bg=background.getContext('2d')
   const origin=()=>[canvas.width/2+scale*(dx-500*zoom),canvas.height/2+scale*(dy-144*zoom+1.5)]
@@ -169,17 +187,29 @@ export function playback(r,colors,restart){
     if(!stage.amount)return
     const hot=stage.amount===peak
     const color=hot?'#ff756b':'#ffcb84'
-    const time=[.125,r.trace ? .68 : .5,.875][index]
+    if(detail&&index!==1)return
+    const time=detail?(r.trace?13/14:.5):[.125,r.trace ? .68 : .5,.875][index]
     if(launching&&t<time-.02)return
     const pulse=clamp(1-Math.abs(t-time)/.105)
     const fusion=!!r.trace
     const label=(fusion?[[213,144],[500,98],[787,144]]:[[228,93],[647,209],[772,93]])[index]
-    const [x,y]=label
+    const [x,y]=detail?(fusion?[500,39]:[782,50]):label
     const points=tracks.map(pts=>pts[Math.round(time*samples)])
-    const compact=view!=='Top'
+    const compact=!detail&&view!=='Top'
     const anchors=stage.key==='joint'
       ? [{x:(points[0].x+points[1].x)/2,y:(points[0].y+points[1].y)/2}]
       : points.filter((_,i)=>stage.totals[i]>0)
+    if(detail&&fusion){
+      ctx.globalAlpha=.8
+      ctx.strokeStyle=color
+      ctx.lineWidth=1.7
+      ctx.setLineDash([5,4])
+      ctx.beginPath()
+      ctx.moveTo(860,66)
+      ctx.lineTo(860,222)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
     for(const {x:px,y:py} of anchors){
       ctx.globalAlpha=1
       ctx.strokeStyle=color
@@ -188,6 +218,7 @@ export function playback(r,colors,restart){
         ctx.setLineDash([3,3])
         ctx.beginPath()
         ctx.moveTo(px,py)
+        if(detail&&fusion){ctx.lineTo(860,59);ctx.lineTo(600,59)}
         ctx.lineTo(x,y)
         ctx.stroke()
         ctx.setLineDash([])
@@ -211,19 +242,25 @@ export function playback(r,colors,restart){
     if(compact)return
     ctx.globalAlpha=1
     const labelText=`${['Input','Joint','Output'][index]}  −${lossText(stage.amount)}`
+    // Cap the tag size independently of the zoomed glass and paths.
+    ctx.save()
+    ctx.translate(x,y)
+    const tagScale=1/Math.max(1,zoom)
+    ctx.scale(tagScale,tagScale)
     ctx.font='600 14px "Segoe UI",sans-serif'
     const w=ctx.measureText(labelText).width+23
     ctx.fillStyle=hot?'#431f30':'#202b3a'
     ctx.lineWidth=hot?1.6+pulse:1
     ctx.strokeStyle=hot?color:'#997453'
     ctx.beginPath()
-    ctx.roundRect(x-w/2,y-14,w,28,8)
+    ctx.roundRect(-w/2,-14,w,28,8)
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle=hot?'#ffbbb0':'#ffdaab'
     ctx.textAlign='center'
     ctx.textBaseline='middle'
-    ctx.fillText(labelText,x,y)
+    ctx.fillText(labelText,0,0)
+    ctx.restore()
   }
   function paint(){
     if(!tracks.length||!canvas.width)return
@@ -236,16 +273,21 @@ export function playback(r,colors,restart){
     transform(ctx)
     ctx.globalCompositeOperation='lighter'
     tracks.forEach((pts,i)=>{
-      for(let j=0;j<7;j++){
-        const u=t-j/7
+      const count=detail&&!r.trace?4:7
+      for(let j=0;j<count;j++){
+        const u=t-j/count
         packet(pts,i,!launching&&u<0?1+u:u,j===0)
       }
     })
     ctx.globalCompositeOperation='source-over'
     if(markers)stages.forEach(mark)
-    const p=powers(r,t)
-    const inJoin=t>=.32&&t<.68
-    location.textContent=inJoin&&r.trace?`Join · ${((t-.32)/.36*r.trace.at(-1)[0]).toFixed(2)} mm`:t<.32?'Input leads':t>=.68?'Output leads':'Crossing'
+    const p=readPower(t)
+    if(detail)updateJoint(t,p)
+    const position=detail ? .29+.42*t : t
+    const inJoin=position>=.32&&position<.68
+    location.textContent=detail&&!r.trace?(t<.5?'Before contact':'After contact'):
+      inJoin&&r.trace?`Join · ${((position-.32)/.36*r.trace.at(-1)[0]).toFixed(2)} mm`:
+      position<.32?(detail?'Join entrance':'Input leads'):position>=.68?(detail?'After joint loss':'Output leads'):'Crossing'
     guided.forEach((el,i)=>el.textContent=p[i]<1e-14*r.input?'0.000':fixed(p[i]))
     range.value=Math.round(t*1000)
     range.style.setProperty('--travel',100*t+'%')
@@ -273,7 +315,10 @@ export function playback(r,colors,restart){
   speedControl.onchange=()=>{speed=Number(speedControl.value)}
   play.onclick=()=>{playing=!playing;sync()}
   $('#replay').onclick=()=>{t=0;launching=true;playing=true;sync()}
-  range.oninput=()=>{playing=false;launching=false;t=Number(range.value)/1000;sync()}
+  function seek(fraction){
+    playing=false;launching=false;t=clamp(fraction);sync()
+  }
+  range.oninput=()=>seek(Number(range.value)/1000)
   toggle.onclick=()=>{markers=!markers;sync()}
   const observer=new ResizeObserver(resize)
   observer.observe(canvas)
@@ -284,14 +329,30 @@ export function playback(r,colors,restart){
     cleanup.disconnect()
   })
   cleanup.observe($('#view'),{childList:true})
-  return {layout(next,z,x,y){
+  return {seek,layout(next,z,x,y){
+    const close=next==='Joint'
+    if(close!==detail){
+      // Preserve a paused axial position on entry and exit when possible.
+      const span=r.trace ? .42 : .28
+      const offset=(1-span)/2
+      t=close?(t>=offset&&t<=1-offset?(t-offset)/span:0):offset+t*span
+      detail=close
+      launching=false
+      largest.innerHTML=detail?jointSummary:summary
+      largest.classList.toggle('lossless',detail?!joint.amount:!peak)
+      $('#replay').title=detail?'Replay joint':'Replay from input'
+      $('#replay').setAttribute('aria-label',$('#replay').title)
+      range.setAttribute('aria-label',detail?'Position in joining region':'Light position')
+      light=null
+    }
+    if(!light)light=positions.map(u=>readPower(u).map(v=>v<=1e-14*r.input?0:Math.sqrt(v/r.input)))
     view=next;zoom=z;dx=x;dy=y
     panel.classList.toggle('section-view',view==='Section')
     if(guide!==$('#drawing .guide')){
       guide=$('#drawing .guide')
       tracks=all('#drawing .guide').map(el=>{
         const point=sampleGuide(el)
-        return table.map((_,j)=>point(j/samples))
+        return positions.map(point)
       })
     }
     bg.resetTransform()

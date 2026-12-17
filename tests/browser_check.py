@@ -49,6 +49,26 @@ def check(page):
     click("#zoomIn")
     assert page.inner_text("#zoomLevel")=="125%"
     click("#resetView")
+    click("#focusJoint")
+    assert page.is_visible("#jointData")
+    assert loc("#flowDots circle").count()>0
+    seek(175)
+    assert "1 → 2" in page.inner_text(".exchange")
+    seek(560)
+    assert "2 → 1" in page.inner_text(".exchange")
+    assert abs(float(page.inner_text(".channel strong:nth-of-type(1)").split()[0])-
+               float(loc("#guided span").first.text_content()))<1e-5
+    click("#zoomIn")
+    box=loc("#drawing").bounding_box()
+    page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
+    assert abs(int(page.input_value("#position"))-500)<=2
+    assert "2.60 mm" in page.inner_text("#location")
+    click("#largest")
+    assert page.is_visible("dialog")
+    click("#close")
+    click("#focusJoint")
+    assert not page.is_visible("#jointData")
+    seek(0)
     click("#fullscreen")
     page.wait_for_selector("#geometry.expanded",state="detached")
     assert page.input_value("#position")=="0"
@@ -100,6 +120,14 @@ def check(page):
     assert loc("#guided span").last.text_content()=="0.000"
     seek(510)
     assert float(loc("#guided span").last.text_content())>0
+    click("#focusJoint")
+    assert "Net transfer at contact" in page.inner_text("#jointData")
+    assert not loc("#probe").count()
+    seek(0)
+    assert loc("#guided span").last.text_content()=="0.000"
+    seek(1000)
+    assert float(loc("#guided span").last.text_content())>0
+    click("#focusJoint")
     click("nav button:nth-child(2)")
     page.select_option('[name="y"]',"r1")
     page.fill('[name="count"]', "3")
@@ -160,6 +188,13 @@ def check(page):
     for width in (1366,390):
         page.set_viewport_size(dict(width=width,height=800))
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.evaluate("document.querySelector('#geometry').requestFullscreen=undefined")
+    click("#fullscreen")
+    click("#focusJoint")
+    assert page.is_visible("#jointData")
+    assert loc("#geometry").evaluate("p=>p.scrollWidth<=p.clientWidth")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#geometry.expanded",state="detached")
     assert not errors, errors
 
 
