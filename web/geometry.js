@@ -1,0 +1,127 @@
+import {icon,$,all,num,fixed} from './shared.js'
+let view='Top', zoom=1, dx=0, dy=0, yaw=.36, tilt=.63
+const colors=['#31ccff','#ffb748']
+const path=(d,col,width=1,extra='')=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" ${extra}/>`
+const text=(x,y,t,col='#bfcee5',size=14,anchor='middle')=>`<text x="${x}" y="${y}" fill="${col}" font-size="${size}" text-anchor="${anchor}" font-weight="500">${t}</text>`
+const ellipse=(x,y,a,b,color,fill)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${fill}" stroke="${color}"/>`
+const defs=`<defs>
+<filter id="glow" x="-50%" y="-150%" width="200%" height="400%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"/></filter>
+<linearGradient id="housing" x2="0" y2="1"><stop stop-color="#acd3f9" stop-opacity=".85"/><stop offset=".21" stop-color="#739dc5" stop-opacity=".48"/><stop offset=".5" stop-color="#47739c" stop-opacity=".2"/><stop offset=".88" stop-color="#759dc8" stop-opacity=".5"/><stop offset="1" stop-color="#d4f0ff" stop-opacity=".8"/></linearGradient>
+<linearGradient id="neck"><stop stop-color="#31ccff" stop-opacity="0"/><stop offset=".5" stop-color="#80e3ff"/><stop offset="1" stop-color="#ffb748" stop-opacity="0"/></linearGradient>
+</defs>`
+function port(x,y,label,power,color){
+  return `<g>${text(x,y-3,label,color,15)}${text(x,y+18,power==null?'Off':fixed(power,3)+' mW','#d4e2f4',13)}</g>`
+}
+function dimension(a,b,y,value){
+  return path(`M${a} ${y-8}v16m0 -8H${b}m0 -8v16M${a+6} ${y-3}l-6 3 6 3M${b-6} ${y-3}l6 3-6 3`,'#9bb6d5')+text(500,y-14,value,'#d9e7fa',14)
+}
+function fused(c,r){
+  const edge=80+Math.min(85,c.join*7)
+  let s=dimension(500-edge,500+edge,66,'Fusion length  ·  '+num(c.join)+' mm')
+  for(let sign of [-1,1]){
+    const i=sign<0?0:1, color=colors[i], y=144+sign*64
+    const half=Math.min(9,Math.max(2,c.pitch*.25))
+    const radius=Math.min(11,Math.max(4,c.waist*.3))
+    const curve=(offset,rad)=> {
+      let l=500-edge, t=144+sign*half+rad*radius, p=y+offset
+      return `M116 ${p} H190 C${l-95} ${p} ${l-95} ${t} ${l} ${t} H${1000-l} C${1095-l} ${t} ${1095-l} ${p} 810 ${p} H884`
+    }
+    const outline=curve(-15,-1)+`v30 H810 C${595+edge} ${y+15} ${595+edge} ${144+sign*half+radius} ${500+edge} ${144+sign*half+radius} H${500-edge} C${405-edge} ${144+sign*half+radius} ${405-edge} ${y+15} 190 ${y+15} H116Z`
+    s+=`<path d="${outline}" fill="${color}" fill-opacity=".1" stroke="${color}" stroke-opacity=".68"/>`
+    for(let j of [-1,1])s+=path(curve(j*12,j*.85),'#bde5ff',2,'opacity=".42"')+path(curve(j*9,j*.68),color,4,'opacity=".17"')
+    const active=i?c.ports==='2×2' && c.launch!=='A':c.launch!=='B'
+    const left=active?color:'#7690ac'
+    s+=path(curve(0,0),color,9,'opacity=".6" filter="url(#glow)"')+path(curve(0,0),color,4)+path(curve(0,0),'#fff',1.3)
+    for(let side of [-1,1]){
+      const x=side<0?116:884, col=side<0?left:color
+      s+=`<rect x="${side<0?x:x-22}" y="${y-16}" width="22" height="32" rx="3" fill="url(#housing)" stroke="#a7c4de"/>`
+      s+=ellipse(x,y,5,16,'#a2c4e2','#1f3b58')+ellipse(x,y,3,8,col,col)
+      s+=ellipse(x,y,2,3,'white','white')
+    }
+    s+=port(58,y,active?'Input '+(i?'B':'A'):i&&c.ports==='1×2'?'Terminated':'Input '+(i?'B':'A'),active?c['power'+(i+1)]:null,left)
+    s+=port(943,y,'Output '+(i+1),r.outputs[i],color)
+  }
+  return s+path(`M${500-edge} 144h${2*edge}`,'url(#neck)',13,'filter="url(#glow)"')+
+    path('M500 162v31','#97afce',1,'stroke-dasharray="4 3"')+text(500,215,`Waist Ø  ${num(c.waist)} µm`)
+}
+function section(c,r){
+  const g=r.geometry
+  let s=''
+  for(let i of [0,1]){
+    const j=i+1, z=i?1:-1, color=colors[i]
+    if(c.method==='fusion'){
+      const x=500+z*86*c.pitch/c.waist
+      s+=ellipse(x,140,86,86,color,color+'33')+ellipse(x,140,3,3,color,color)
+    }else{
+      const a=85*(1-2*c['depth'+j]/c['clad'+j]), b=Math.sqrt(85**2-a*a)
+      const x=500+z*(a+Math.min(40,(c.gap+c.film)*1.5))
+      s+=`<path d="M${x-z*a} ${140-b} A85 85 0 1 ${i} ${x-z*a} ${140+b}Z" fill="${color}33" stroke="${color}"/>`
+      const core=85*c['core'+j]/c['clad'+j]
+      s+=ellipse(x,140,core,core,color,color)
+      s+=text(500+z*289,152,`Residual  ${num((i?g.two:g.one).residual)} µm`)
+    }
+    s+=text(500+z*289,124,(c.method==='fusion'?'Lobe ':'Fiber ')+j,color,17)
+  }
+  return s+text(500,258,c.method==='fusion'?`Center spacing ${c.pitch} µm`:`Opposed cut profiles  ·  Normal spacing ${num(g.normal)} µm`)
+}
+function projected(c,r){
+  const fusion=c.method==='fusion', top=view==='Top',side=view==='Side'
+  const a=top||side?0:yaw, b=side?Math.PI/2:top?0:tilt
+  function project(x,y,z){
+    const v=x*Math.sin(a)+y*Math.cos(a)
+    return [500+x*Math.cos(a)-y*Math.sin(a),144+v*Math.cos(b)-z*Math.sin(b),v*Math.sin(b)+z*Math.cos(b)]
+  }
+  const segments=[], names=[]
+  for(let i of [0,1]){
+    const sign=i?1:-1, angle=i?c.angle*Math.PI/180:0
+    const point=t=>{
+      if(fusion){
+        let f=Math.min(1,Math.max(0,(Math.abs(t)-.29)*2.1))
+        f=f*f*(3-2*f)
+        return project(t*334,sign*(c.pitch*.35+64*f),0)
+      }
+      const f=i?Math.min(319,88/Math.max(.001,Math.sin(angle))):328
+      return project(t*f*Math.cos(angle),t*f*Math.sin(angle)+(i?Math.max(-52,Math.min(52,c.offset*.25)):0),
+                     sign*(r.geometry.normal*.45+Math.min(66,t*t*1400/c['r'+(i+1)])))
+    }
+    for(let j=-60;j<60;j++){
+      const p=point(j/60),q=point((j+1)/60)
+      segments.push({d:`M${p[0]} ${p[1]}L${q[0]} ${q[1]}`,i,depth:p[2],w:fusion?Math.min(24,10+Math.max(0,Math.abs(j)-16)):23})
+    }
+    for(let t of [-1,1]){
+      const [x,y]=point(t)
+      names.push(text(x+(Math.abs(x-500)>120?Math.sign(x-500)*60:0),y+(Math.abs(x-500)>120?4:Math.sign(y-144)*28),t===1?'Out '+(i+1):i?c.ports==='1×2'?'Off':'In B':'In A',colors[i]))
+    }
+  }
+  const ordered=segments.sort((p,q)=>p.depth-q.depth)
+  let s=''
+  for(const plane of [ordered.filter(p=>p.depth<0),ordered.filter(p=>p.depth>=0)])
+    for(const layer of [0,1,2,3])for(const p of plane)
+      s+=path(p.d,[colors[p.i],'#1b324c',colors[p.i],'white'][layer],[p.w,p.w-2,5,1][layer],'stroke-linecap="round"')
+  return s+names.join('')+text(175,252,fusion?`Join  ${c.join} mm`:`${c.angle}°  ·  r₁ / r₂  ${c.r1} / ${c.r2} mm`)
+}
+export function geometry(){
+  return `<section id="geometry"><div class="geohead"><h2>${icon('geo',19)}Coupler geometry</h2><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div></div>
+  <svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
+  <div class="caption">${icon('info',14)} <span id="caption"></span></div>
+  <div class="zoom"><button title="Zoom out">${icon('minus')}</button><button title="Zoom in">${icon('plus')}</button><button title="Reset view">${icon('fit')}</button></div></section>`
+}
+export function wireGeometry(c,r){
+  const svg=$('#drawing')
+  function draw(){
+    all('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
+    $('#caption').textContent=view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':'Schematic · Not to scale'
+    svg.innerHTML=defs+`<g transform="translate(${dx+500} ${dy+144}) scale(${zoom}) translate(-500 -144)">${view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
+  }
+  function reset(){zoom=1;dx=dy=0;yaw=.36;tilt=.63;draw()}
+  all('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;reset()})
+  all('.zoom button').forEach((btn,i)=>btn.onclick=()=>{if(i===2)return reset();zoom=Math.max(.5,Math.min(4,zoom*(i?1.2:1/1.2)));draw()})
+  svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId)}
+  svg.onpointermove=e=>{
+    if(!svg.hasPointerCapture(e.pointerId))return
+    if(view==='3D'&&!e.shiftKey){yaw+=e.movementX*.008;tilt+=e.movementY*.008}
+    else{dx+=e.movementX*1000/svg.clientWidth;dy+=e.movementY*1000/svg.clientWidth}
+    draw()
+  }
+  draw()
+}

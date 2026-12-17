@@ -1,0 +1,133 @@
+import {$,all,api,num,esc,labels,icon,upload,csv,download,toast} from './shared.js'
+import {table} from './results.js'
+import {chart} from './chart.js'
+
+function buttons(label){
+  return `<div class="tools"><button class="primary" type="submit">${icon('play')}${label}</button><button type="button" id="cancel" hidden>Cancel</button><span id="progress"></span></div></form><div id="error" role="alert"></div><div id="analysis"></div>`
+}
+function connect(fn){
+  const form=$('#workflow')
+  let controller
+  form.oninput=()=>{controller?.abort();$('#analysis').innerHTML='';$('#error').textContent=''}
+  $('#cancel').onclick=()=>controller?.abort()
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    controller=new AbortController()
+    const progress=$('#progress'),cancel=$('#cancel'),err=$('#error'),btn=form.querySelector('[type=submit]')
+    btn.disabled=true;cancel.hidden=false;err.textContent=''
+    progress.textContent='Computing…'
+    $('#analysis').innerHTML=''
+    try{await fn(Object.fromEntries(new FormData(form)),controller.signal,progress)}
+    catch(e){err.textContent=e.name==='AbortError'?'Cancelled.':e.message}
+    finally{btn.disabled=false;cancel.hidden=true;progress.textContent=''}
+  }
+}
+const facts=rows=>`<div class="facts">${rows.map(([n,v])=>`<div>${n}<b>${v}</b></div>`).join('')}</div>`
+function exportResults(last,settings,result){
+  $('#dataset').onclick=()=>csv('dataset',result.rows)
+  $('#archive').onclick=()=>download('analysis.json',JSON.stringify({...last,settings,analysis:result},null,2),'application/json')
+}
+const exports=`<div class="tools"><button id="dataset">Results CSV</button><button id="archive">Analysis JSON</button></div>`
+const input=(key,label,value,min=0,max=100,step='any')=>`<label>${label}<input type="number" step="${step}" min="${min}" max="${max}" name="${key}" value="${value}" required></label>`
+function study(last,apply,schema){
+  const c=last.params, fusion=c.method==='fusion'
+  const vars=(fusion?['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),'detune']:['angle','r1','r2','depth1','depth2','offset','gap','cross']).concat(['length1','length2','radiation','bend1','connector2','other'])
+  const label=k=>labels[k]+' ('+(schema.fields[k][3]||'index')+')'
+  const axis=(id,optional)=>`<div class="inputs"><label>${optional?'Second variable':'First variable'}<select name="${id}">${optional?'<option value="">None</option>':''}${vars.map(k=>`<option value="${k}">${label(k)}</option>`).join('')}</select></label><div id="${id}bounds" class="inputs"></div></div>`
+  $('#view').innerHTML=`<article class="panel"><h2>${icon('studies')}Parameter study</h2>
+    <p>${c.ports} · ${c.wave} nm · ${last.result.model}. All other inputs stay fixed. ${fusion?'Grid search ranks the closest splits within the loss limit.':'Cut parameters change the projected overlap. The supplied transfer fraction stays fixed unless selected.'}</p>
+    <form id="workflow"><div class="inputs"><label>Method<select name="method"><option>Grid search</option><option>Uniform tolerances</option></select></label>${input('count','Points per axis',31,2,400,1)}<div id="seed"></div></div>
+    ${axis('x',false)}${axis('y',true)}
+    <div class="inputs">${input('target','Target output 1 (%)',50)}${input('tolerance','Tolerance (± points)',2)}${input('max_loss','Max excess loss (dB)',1)}</div><p>Up to 400 points. Tolerances sample independent uniform distributions across the given ranges. Invalid samples count as failures.</p>
+    ${buttons('Run study')}</article>`
+  for(let id of ['x','y']){
+    const el=$('[name='+id+']')
+    el.onchange=()=>{
+      const k=el.value
+      if(!k){$('#'+id+'bounds').innerHTML='';return}
+      let [,min,max]=schema.fields[k],v=c[k],low=Math.max(min,v*.8),high=Math.min(max,v*1.2||1)
+      if(k==='join'){low=0;high=Math.max(v*1.25,1)}
+      if(k==='wave'){low=1260;high=1650}
+      if(k==='angle'){low=0;high=90}
+      if(k==='medium')high=1.4
+      if(k==='depth1'||k==='depth2')high=(c['clad'+k.at(-1)]-c['core'+k.at(-1)])/2
+      if(v<0)[low,high]=[high,low]
+      $('#'+id+'bounds').innerHTML=input(id+'1','From',num(low,6),min,max)+input(id+'2','To',num(high,6),min,max)
+      if(id==='y'&&k&&$('[name=count]').value>20)$('[name=count]').value=11
+    }
+    el.onchange()
+  }
+  $('[name=method]').onchange=e=>{
+    const mc=e.target.selectedIndex===1
+    $('#seed').innerHTML=mc?input('seed','Seed',42,0,1000000,1):''
+    $('[name=count]').previousSibling.textContent=mc?'Total draws':'Points per axis'
+  }
+  connect(async(d,signal)=>{
+    if(d.x===d.y)throw Error('Choose different variables.')
+    const variables={[d.x]:[+d.x1,+d.x2]}
+    if(d.y)variables[d.y]=[+d.y1,+d.y2]
+    const settings={variables,count:+d.count,target:+d.target,tolerance:+d.tolerance,max_loss:+d.max_loss,seed:d.seed===undefined?null:+d.seed}
+    const res=await api('study',{params:c,...settings},signal)
+    if(!$('#analysis')||!$('#workflow [name=x]'))return
+    const uniform=settings.seed!==null
+    $('#analysis').innerHTML=facts([[uniform?'Estimated yield':'Within limits',num(100*res.passed/res.samples,2)+'%'],['Mean split ± SD',num(res.mean,2)+' ± '+num(res.sd,2)+'%'],['Central 95% of splits',res.interval.map(v=>num(v,2)).join(' – ')+'%'],['Invalid samples',res.invalid+' / '+res.samples]])+
+      `<div class="row"><h2>Response</h2><select id="response">${[...(fusion?[]:['Projected overlap (µm²)']),'Split 1 (%)','Excess loss (dB)','Output 1 (mW)','Output 2 (mW)'].map(v=>`<option>${v}</option>`).join('')}</select></div><div id="studyplot"></div>
+      <h3>Best sampled designs within loss limit</h3><p>Ranked by absolute split error in percentage points, then excess loss. Check tolerance and verify candidates experimentally.</p>
+      ${res.best.length?res.best.map((row,i)=>`<div class="record">${Object.keys(variables).map(k=>label(k)+' = '+num(row[k],5)).join(' · ')} · ${num(row.split,2)}% · ${num(row.excess)} dB · ${row.accepted?'Pass':'Outside tolerance'} <button data-apply="${i}">Apply</button></div>`).join(''):'No eligible samples.'}
+      <p>${esc(res.warnings.join(' '))}</p>${exports}${table(res.rows)}`
+    function plot(){
+      const select=$('#response'),key=['area','split','excess','out1','out2'][select.selectedIndex+(fusion?1:0)]
+      const rows=[...res.rows].sort((a,b)=>a[d.x]-b[d.x]), host=$('#studyplot'),unit=select.value
+      if(!d.y&&!uniform){
+        chart(host,rows.map(row=>[row[d.x],row[key]]),[unit],label(d.x),unit,{min:null});return
+      }
+      const values=rows.map(row=>row[key]),lo=Math.min(...values),hi=Math.max(...values)
+      if(uniform){
+        let bins=Array.from({length:15},(_,i)=>[lo+(i+.5)*(hi-lo)/15,0])
+        for(let val of values)bins[Math.min(14,Math.floor(15*(val-lo)/(hi-lo||1)))][1]++
+        chart(host,hi===lo?[[lo,values.length]]:bins,['Samples'],unit,'Count')
+      }else{
+        const size=320/+d.count
+        host.innerHTML=`<p>Horizontal → ${label(d.x)} · Vertical ↑ ${label(d.y)}. Light to dark blue · ${num(lo)} to ${num(hi)}. Empty cells are invalid.</p><svg class="heat" viewBox="0 0 320 320">${rows.map(row=>`<rect x="${(row[d.x]-d.x1)/(d.x2-d.x1)*(320-size)}" y="${(d.y2-row[d.y])/(d.y2-d.y1)*(320-size)}" width="${size}" height="${size}" fill="#0656cb" fill-opacity="${.13+.87*(row[key]-lo)/(hi-lo||1)}"><title>${num(row[d.x])}, ${num(row[d.y])} → ${num(row[key],5)}</title></rect>`).join('')}</svg>`
+      }
+    }
+    $('#response').onchange=plot;plot()
+    all('[data-apply]').forEach(btn=>btn.onclick=()=>apply({...c,...Object.fromEntries(Object.keys(variables).map(k=>[k,res.best[+btn.dataset.apply][k]]))}).catch(e=>toast(e.message)))
+    exportResults(last,settings,res)
+  })
+}
+function lab(last,apply){
+  const c=last.params
+  const header='id,set,wave_nm,input_mw,out1_mw,out2_mw'
+  $('#view').innerHTML=`<article class="panel"><h2>${icon('lab')}Compare power meter readings</h2>
+    <p>${c.ports} · ${c.wave} nm · Input A only · ${last.result.model}. Use one device geometry, polarization and reference plane per data set. Keep the unused input terminated.</p>
+    <p>Enter independent readings with set <b>validation</b> to test the model. Optional <b>calibration</b> rows at the configured wavelength fit other joint loss${c.method==='polish'?' and cross transfer':''}. Only validation rows contribute to error metrics.</p>
+    <form id="workflow"><div class="tools"><button type="button" id="load">Import CSV</button><button type="button" id="template">Blank template</button></div>
+    <textarea name="data" required aria-label="Measurements CSV" rows="7" spellcheck="false">${header}\n</textarea>
+    <div class="inputs">${['ID','Set','nm','Input mW','Out 1 mW','Out 2 mW'].map((n,i)=>`<label>${n}${i===1?'<select id="m1"><option>validation</option><option>calibration</option></select>':`<input id="m${i}" value="${i===2?c.wave:i===3?c.power1:''}">`}</label>`).join('')}<button type="button" id="append">Add row</button></div>
+    ${buttons('Compare readings')}</article>`
+  const area=$('textarea')
+  $('#template').onclick=()=>download('meter-template.csv',header+'\n','text/csv')
+  $('#load').onclick=()=>upload('.csv',s=>{area.value=s;area.dispatchEvent(new Event('input',{bubbles:true}))})
+  $('#append').onclick=()=>{
+    let values=Array.from({length:6},(_,i)=>$('#m'+i).value.trim())
+    if(values.some(x=>!x||/[,\n]/.test(x)))return toast('Fill all six fields without commas.')
+    area.value=area.value.trim()+'\n'+values.join(',')+'\n'
+    area.dispatchEvent(new Event('input',{bubbles:true}))
+    for(let i of [0,4,5])$('#m'+i).value=''
+  }
+  connect(async({data},signal)=>{
+    const res=await api('measure',{params:c,data},signal)
+    if(!$('#workflow textarea'))return
+    $('#analysis').innerHTML=facts([['Validation rows',res.valid],['MAE (mW)',num(res.mae,6)],['RMSE (mW)',num(res.rmse,6)],['Calibration rows',res.rows.length-res.valid]])+
+      (Object.keys(res.fit).length?`<p>Fitted ${Object.keys(res.fit).map(k=>labels[k]+' = '+num(res.fit[k],6)+(k==='cross'?'%':' dB')).join(' · ')} <button id="usefit">Apply fit</button></p>`:'')+
+      `<div id="measured"></div><p>Rows in CSV order. Error statistics pool both outputs on validation rows. ${esc(res.warnings.join(' '))}</p>${exports}${table(res.rows)}`
+    chart($('#measured'),res.rows.map((v,i)=>[i+1,v.out1_mw,v.predicted1,v.out2_mw,v.predicted2]),['Meter 1','Model 1','Meter 2','Model 2'],'Row','Power (mW)')
+    if($('#usefit'))$('#usefit').onclick=()=>apply({...c,...res.fit}).catch(e=>toast(e.message))
+    exportResults(last,{data},res)
+  })
+}
+export function workflow(page,last,apply,schema){
+  if(page===1)study(last,apply,schema)
+  else lab(last,apply)
+}

@@ -1,0 +1,165 @@
+import {$,all,icon,labels,api,esc,modal,toast,csv,download,upload,num} from './shared.js'
+import {render,table} from './results.js'
+
+const schema=await api('schema')
+const defaults=schema.defaults
+let draft={...defaults}, last, page=0, seq=0, dirty=false
+let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
+const pages=['Simulator','Design studies','Lab validation','Saved runs']
+const titles=['Simulation workspace',...pages.slice(1)]
+const tips={pitch:'Center-to-center spacing of the two glass lobes at the waist',waist:'Diameter of each reduced glass lobe',join:'Total optically active joining distance, including shoulders',cross:'Power transferred to the other channel at the joint, before output leads',phase:'B relative to A at the start of the joint',reflection:'Measured or assumed fraction leaving the forward pair',detune:'Specified differential propagation constant in the interaction region',medium:'Index of the surrounding medium',grid:'Transverse finite-difference grid resolution',profile:'Axial envelope of the coupling coefficient',r1:'Longitudinal curvature radius of fiber 1 on its block',r2:'Longitudinal curvature radius of fiber 2 on its block'}
+const names={fusion:'Fused taper',polish:'Side-polished'}
+const button=(key,label)=>icon(key)+label
+for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',export:'export',run:'play',parameters:'controls'})){
+  const el=$('#'+key)
+  el.innerHTML=button(id,el.textContent)
+}
+$('#nav').innerHTML=pages.map((name,i)=>`<button>${button(['sim','studies','lab','saved'][i],name)}</button>`).join('')
+all('nav button').forEach((b,i)=>b.onclick=()=>show(i))
+$('#close').onclick=()=>$('dialog').close()
+function field(k){
+  const data=schema.fields[k],opts=schema.choices[k],v=draft[k]
+  const control=opts?`<select name="${k}">${opts.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`:
+    data?`<div class="number"><input name="${k}" type="number" step="any" required min="${data[1]}" max="${data[2]}" value="${v}"><span>${data[3]}</span></div>`:
+    `<input type="text" name="${k}" maxlength="4000" value="${esc(v)}">`
+  return `<label class="field" title="${esc(tips[k]||labels[k])}"><span>${labels[k]}</span>${control}</label>`
+}
+function segment(k,options){
+  return `<div class="segment ${k}">${options.map(x=>`<button type="button" data-key="${k}" data-value="${x}" class="${draft[k]===x?'active':''}">${names[x]?button(x,names[x]):x}</button>`).join('')}</div>`
+}
+function section(name,key,content){
+  return `<details ${opened.has(name)?'open':''}><summary>${icon(key,18)}${name}${icon('down',15)}</summary><div class="group">${content}</div></details>`
+}
+const hint=s=>`<p class="hint">${s}</p>`
+const fields=keys=>keys.split(' ').map(field).join('')
+function controls(){
+  let c=draft,f=c.method==='fusion',dual=c.ports==='2×2',waist=c.solver==='Waist modes'
+  if(!dual)c.launch='A'
+  $('#controls').innerHTML=`<div class="config"><label>Coupler type</label>${segment('ports',['1×2','2×2'])}<label>Fabrication method</label>${segment('method',['fusion','polish'])}</div>`+
+    section('Optical source','source',field('wave')+segment('wave',[850,1310,1490,1550,1625])+(dual?field('launch'):'')+
+      (c.launch==='B'?'':field('power1'))+(c.launch==='A'?'':field('power2'))+(c.launch==='Coherent'?field('phase'):'') )+
+    (f?section('Fusion geometry','fusion',fields('join waist pitch')+field('profile')+
+      (c.profile==='Custom'?field('custom'):c.profile!=='Uniform'?field('transition'):'')):
+      section('Polished joint','polish',hint('Set transfer from measurements. The 10% default is illustrative. Radii describe curved polishing blocks.')+fields('cross r1 r2 depth1 depth2 angle offset gap film')))+
+    section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 ncore1 ncore2 nclad1 nclad2')+hint('Step-index leads. Specify diameters in µm and indices at the selected wavelength.'))+
+    section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection other')+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
+    (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
+    section('Process record','file',hint('For your lab record only. These fields do not change optical predictions. Zero means unspecified for process settings.')+
+      fields('material polarization temperature '+(f?'furnace zone duration speed pull cooling':'roughness adhesive medium')+' notes'))
+  all('details').forEach(el=>el.ontoggle=()=>{const n=el.querySelector('summary').textContent;if(el.open)opened.add(n);else opened.delete(n)})
+  all('[data-key]').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.key
+    draft[k]=k==='wave'?+b.dataset.value:b.dataset.value
+    controls();run()
+  })
+}
+function status(s,ok=false){
+  $('#status').className=ok?'ok':''
+  $('#status').textContent=s
+}
+function changed(){
+  seq++
+  dirty=true
+  status('Inputs changed')
+  $('#alert').hidden=true
+  $('#save').disabled=$('#export').disabled=true
+  $('#view').classList.add('stale')
+  $('#view').inert=true
+}
+$('#controls').oninput=e=>{
+  const el=e.target,k=el.name
+  draft[k]=schema.fields[k]||k==='grid'?el.value===''?null:Number(el.value):el.value
+  changed()
+  if(el.tagName==='SELECT'){controls();run()}
+}
+$('#controls').onsubmit=e=>{e.preventDefault();run()}
+$('#reset').onclick=()=>{draft={...defaults};controls();run()}
+async function run(){
+  changed()
+  let current=seq
+  status('Solving…')
+  try{
+    const params={...draft},result=await api('simulate',{params})
+    if(current!==seq)return
+    last={params,result,time:new Date().toISOString(),units:Object.fromEntries(Object.entries(schema.fields).map(([k,v])=>[k,v[3]]))}
+    dirty=false
+    $('#save').disabled=$('#export').disabled=false
+    $('#view').classList.remove('stale')
+    $('#view').inert=false
+    show(0)
+  }catch(e){
+    if(current!==seq)return
+    status('Check inputs')
+    $('#alert').hidden=false
+    $('#alert').textContent=e.message
+  }
+}
+async function apply(params){
+  const merged={...defaults,...params}
+  await api('simulate',{params:merged})
+  draft=merged;controls();await run()
+}
+function show(i){
+  if(!last||dirty){toast('Run the simulation with your changes first.');return}
+  page=i
+  $('#title').textContent=titles[i]
+  status(i===0?'Calculated':'',i===0)
+  all('nav button').forEach((n,j)=>n.classList.toggle('active',i===j))
+  $('#view').innerHTML=''
+  $('main').scrollTop=0
+  if(!i)render(last.params,last.result)
+  if(i===3)saved()
+  if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
+}
+const key='coupler-studio-runs'
+const history=()=>JSON.parse(localStorage.getItem(key)||'[]')
+function saveRuns(runs){
+  try{localStorage.setItem(key,JSON.stringify(runs));if(page===3)saved();return true}
+  catch{toast('Local storage is full. Export JSON and remove old runs.');return false}
+}
+$('#save').onclick=()=>{
+  const name=prompt('Run name',names[last.params.method]+' · '+last.params.wave+' nm')
+  if(name?.trim()&&saveRuns([{...last,name:name.trim()},...history()]))toast('Saved in this browser')
+}
+function saved(){
+  let runs=history()
+  $('#view').innerHTML=`<article class="panel"><div class="row"><h2>${icon('saved')}Local runs</h2><button id="import">Import JSON</button></div>
+  <p>Saved only in this browser at this address. Export JSON for backup. Open a run to reuse or edit its inputs.</p>
+  ${runs.length?table([{...summary(last),Name:'Current'},...runs.map(summary)]):'<p>No saved runs yet. Use Save run to keep the current setup.</p>'}
+  ${runs.map((r,i)=>`<div class="record"><div><b>${esc(r.name)}</b><p>${esc(new Date(r.time).toLocaleString())} · ${esc(r.params.notes)}</p></div><div>${['Open','Rename','JSON','Delete'].map(a=>`<button data-row="${i}">${a}</button>`).join('')}</div></div>`).join('')}</article>`
+  $('#import').onclick=()=>upload('.json',async s=>{const obj=JSON.parse(s);await apply(obj.params||obj)})
+  all('[data-row]').forEach(b=>b.onclick=async()=>{
+    let i=+b.dataset.row,r=runs[i]
+    if(b.textContent==='Open')return apply(r.params).catch(e=>toast(e.message))
+    if(b.textContent==='JSON')return json(r)
+    if(b.textContent==='Rename')r.name=prompt('Run name',r.name)?.trim()||r.name
+    if(b.textContent==='Delete'&&confirm('Delete '+r.name+'?'))runs.splice(i,1)
+    saveRuns(runs)
+  })
+}
+function summary({name,params:c,result:r}){
+  return {Name:name,Method:names[c.method],Ports:c.ports,nm:c.wave,'Input (mW)':r.input,'Out 1 (mW)':r.outputs[0],'Out 2 (mW)':r.outputs[1],'Split 1 (%)':r.split,'Excess (dB)':r.excess}
+}
+const json=obj=>download('coupler-run.json',JSON.stringify(obj,null,2),'application/json')
+$('#export').onclick=()=>{
+  const r=last.result
+  modal('Export simulation',`<p>Exports use the last successful simulation.</p><div class="menu"><button id="json">Configuration and results · JSON</button><button id="csv">Port summary · CSV</button>${r.trace?'<button id="trace">Power propagation · CSV</button>':''}<button id="report">Print report / Save PDF</button></div>`)
+  $('#json').onclick=()=>json(last)
+  $('#csv').onclick=()=>csv('ports',[summary(last)])
+  if(r.trace)$('#trace').onclick=()=>csv('propagation',r.trace.map(([mm,fiber1_mw,fiber2_mw,kappa_rad_mm])=>({mm,fiber1_mw,fiber2_mw,kappa_rad_mm})))
+  $('#report').onclick=()=>{
+    $('dialog').close()
+    show(0)
+    $('#paper').innerHTML=`<h2>Simulation record · v${r.version}</h2><p>${last.time} · ${r.model} · ${r.steps||'No'} axial steps</p>
+    <p>Split = P₁ / (P₁ + P₂). Excess loss = −10 log₁₀[(P₁ + P₂) / Pᵢₙ]. For one active input, ILⱼ = −10 log₁₀(Pⱼ / Pᵢₙ).</p>
+    <div class="papergrid">${Object.entries(last.params).map(([k,v])=>`<div>${labels[k]||k} · ${esc(v)} ${last.units[k]||''}</div>`).join('')}</div><p>All configuration fields included, including inactive settings. See docs/RESEARCH.md. Chang &amp; Lin (1992), DOI 10.1364/OFC.1992.FA7. Parriaux et al. (1981), DOI 10.1364/AO.20.002420.</p>`
+    window.print()
+  }
+}
+$('#guide').onclick=()=>modal('Using Coupler Studio',`<p>Start with the example, replace dimensions and loss allowances, then select <b>Run simulation</b>. Open Design studies for sweeps or Lab validation for measurements.</p>
+<h3>Fused taper</h3><p>Enter the active join length, individual waist lobe diameter and center spacing. The symmetric scalar solver estimates κ from even and odd modes. Use specified κ for externally characterized or asymmetric devices. Δβ is the differential propagation constant in the join. The furnace record is metadata.</p>
+<h3>Side-polished joint</h3><p>r₁ and r₂ are longitudinal bend radii. Depth is measured from the outer surface. Projected overlap is geometric. Enter a measured cross fraction or fit one in Lab validation. The software cannot predict scattering from cut dimensions.</p>
+<h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. The relative phase is specified at the join. Output 1 follows fiber 1. The split normalizes useful output only. Insertion loss uses the launched power for a single active input. Losses are allowances, with reflection specified at the joint and no modeled return path.</p>
+<p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)
+controls()
+run()
