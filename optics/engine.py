@@ -120,16 +120,26 @@ def simulate(params=None, *, trace=True, steps=240):
         "Bending": np.array([c["bend1"], c["bend2"]]),
     }
 
-    def pigtail(p):
+    # Retain the same per-channel debits for the diagram and the global
+    # budget. A lead's loss is known in aggregate, not at a particular z.
+    stages = {}
+
+    def debit(stage, name, power, factor):
+        removed = power * (1-factor)
+        budget[name] = budget.get(name, 0.) + float(removed.sum())
+        if trace:
+            stages.setdefault(stage, {})[name] = removed.tolist()
+
+    def pigtail(p, stage):
         gains = np.ones(2)
         for name, db in paths.items():
             trans = 10**(-db/20)  # half the full fiber's dB each side
-            budget[name] = budget.get(name, 0.) + float(p @ (1-trans))
+            debit(stage, name, p, trans)
             gains *= trans
             p = p*trans
         return p, gains
 
-    entry, before = pigtail(pin)
+    entry, before = pigtail(pin, "input")
     field = np.sqrt(entry).astype(complex)
     field[1] *= np.exp(1j*np.deg2rad(c["phase"]))
     if active == "Incoherent":
@@ -142,10 +152,11 @@ def simulate(params=None, *, trace=True, steps=240):
                          ("Radiation", 10**(-c["radiation"]/10)),
                          ("Absorption", 10**(-c["absorption"]/10)),
                          ("Other joint loss", 10**(-c["other"]/10))]:
-        budget[name] = float(output.sum()*(1-factor))
+        debit("joint", name, output, factor)
         output *= factor
         gain *= factor
-    output, after = pigtail(output)
+    exit_power = output.copy()
+    output, after = pigtail(output, "output")
     matrix = np.sqrt(after[:,None]*gain*before) * mats[-1]
     useful = output.sum()
     if useful > total*(1+1e-10):
@@ -159,6 +170,10 @@ def simulate(params=None, *, trace=True, steps=240):
                   budget=budget, residual=total-useful-sum(budget.values()),
                   matrixReal=matrix.real.tolist(), matrixImag=matrix.imag.tolist(),
                   transmission=(abs(matrix)**2).tolist(), steps=steps if fusion else None)
-    if trace and fusion:
-        result["trace"] = np.column_stack([z, guided, local]).tolist()
+    if trace:
+        result["flow"] = dict(launch=pin.tolist(), entry=entry.tolist(),
+                              mixed=guided[-1].tolist(), exit=exit_power.tolist(),
+                              losses=stages)
+        if fusion:
+            result["trace"] = np.column_stack([z, guided, local]).tolist()
     return result

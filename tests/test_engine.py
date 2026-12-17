@@ -85,3 +85,31 @@ def test_default_modes_and_dark_port():
     r = simulate(IDEAL | dict(reflection=100))
     assert r["outputs"] == [0,0] and r["excess"] is None
     assert r["budget"]["Reflection"] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("method", ["fusion","polish"])
+def test_flow_debits_close_each_channel(method):
+    c = dict(method=method, ports="2×2", launch="Coherent", phase=53,
+             power2=2, bend2=.2, connector1=.8, radiation=.3, reflection=4)
+    r = simulate(c)
+    flow = r["flow"]
+    for stage, start, end in [
+        ("input", flow["launch"],flow["entry"]),
+        ("joint", flow["mixed"],flow["exit"]),
+        ("output",flow["exit"],r["outputs"]),
+    ]:
+        removed = np.sum(list(flow["losses"][stage].values()),axis=0)
+        np.testing.assert_allclose(np.subtract(start,end),removed,atol=1e-14)
+    assert sum(flow["entry"]) == pytest.approx(sum(flow["mixed"]))
+    for name, total in r["budget"].items():
+        assert sum(sum(d.get(name,[])) for d in flow["losses"].values()) == pytest.approx(total)
+    compact = simulate(c,trace=False)
+    assert "flow" not in compact and compact["outputs"] == r["outputs"]
+
+
+def test_flow_distinguishes_transfer_from_loss():
+    flow = simulate(IDEAL)["flow"]
+    assert flow["entry"] == [1,0]
+    np.testing.assert_allclose(flow["exit"],[.5,.5])
+    assert all(sum(v)==0 for d in flow["losses"].values() for v in d.values())
+    assert simulate(IDEAL | dict(reflection=100))["flow"]["exit"] == [0,0]
