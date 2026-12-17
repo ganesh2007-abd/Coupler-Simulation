@@ -82,7 +82,7 @@ export function playback(r,colors,restart){
   largest.onclick=()=>inspect(stages,r)
   let t=0, playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
   let launching=restart&&playing, painted=0
-  let view,zoom,dx,dy,tracks=[],scale=1,last=0,frame=0
+  let view,zoom,dx,dy,tracks=[],scale=1,last=0,frame=0,guide
   const table=Array.from({length:samples+1},(_,j)=>powers(r,j/samples))
   const light=table.map(p=>p.map(v=>v<=1e-14*r.input?0:Math.sqrt(v/r.input)))
   const background=document.createElement('canvas')
@@ -93,7 +93,8 @@ export function playback(r,colors,restart){
     context.setTransform(scale*zoom,0,0,scale*zoom,x,y)
   }
   function resize(){
-    const dpr=Math.min(2,window.devicePixelRatio||1)
+    // Bound the combined size of the two backing stores on large displays.
+    const dpr=Math.min(2,window.devicePixelRatio||1,Math.sqrt(5000000/Math.max(1,canvas.clientWidth*canvas.clientHeight)))
     canvas.width=background.width=Math.round(canvas.clientWidth*dpr)
     canvas.height=background.height=Math.round(canvas.clientHeight*dpr)
     scale=Math.min(canvas.width/1000,canvas.height/285)
@@ -286,11 +287,16 @@ export function playback(r,colors,restart){
   return {layout(next,z,x,y){
     view=next;zoom=z;dx=x;dy=y
     panel.classList.toggle('section-view',view==='Section')
-    tracks=all('#drawing .guide').map(el=>{
-      const point=sampleGuide(el)
-      return table.map((_,j)=>point(j/samples))
-    })
-    resize()
+    if(guide!==$('#drawing .guide')){
+      guide=$('#drawing .guide')
+      tracks=all('#drawing .guide').map(el=>{
+        const point=sampleGuide(el)
+        return table.map((_,j)=>point(j/samples))
+      })
+    }
+    bg.resetTransform()
+    bg.clearRect(0,0,background.width,background.height)
+    painted=0
     sync()
   }}
 }

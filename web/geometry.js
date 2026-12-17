@@ -107,32 +107,94 @@ function projected(c,r){
   return s+guides.join('')+names.join('')+text(175,252,fusion?`Join  ${c.join} mm`:`${c.angle}°  ·  r₁ / r₂  ${c.r1} / ${c.r2} mm`)
 }
 export function geometry(){
-  return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2><button id="markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div></div>
+  return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2><button id="markers" aria-label="Loss markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div><button id="fullscreen"></button></div>
   <div class="stage"><svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
   <canvas id="light" aria-hidden="true"></canvas></div>
   <div class="caption">${icon('info',14)} <span id="caption"></span></div>
-  <div class="zoom"><button title="Zoom out">${icon('minus')}</button><button title="Zoom in">${icon('plus')}</button><button title="Reset view">${icon('fit')}</button></div>
+  <div class="zoom"><button id="zoomOut" title="Zoom out" aria-label="Zoom out">${icon('minus')}</button><span id="zoomLevel"></span><button id="zoomIn" title="Zoom in" aria-label="Zoom in">${icon('plus')}</button><button id="resetView" title="Reset view" aria-label="Reset view">${icon('fit')}</button></div>
   ${transport()}</section>`
+}
+
+function wireFullscreen(panel){
+  const button=$('#fullscreen')
+  function update(active){
+    panel.classList.toggle('expanded',active)
+    button.setAttribute('aria-label',active?'Exit full screen':'Full screen')
+    button.title=active?'Exit full screen (Esc)':'Full screen'
+    button.innerHTML=icon(active?'collapse':'expand',17)+`<span>${active?'Exit':'Full screen'}</span>`
+  }
+  update(false)
+  panel.onfullscreenchange=()=>update(document.fullscreenElement===panel)
+  button.onclick=async()=>{
+    if(document.fullscreenElement===panel){
+      await document.exitFullscreen()
+    }else if(panel.classList.contains('expanded')){
+      update(false)
+    }else{
+      // Use the whole browser viewport if the host disallows native fullscreen.
+      try{await panel.requestFullscreen()}catch{update(true)}
+    }
+  }
+  function escape(e){
+    if(e.key==='Escape'&&!document.fullscreenElement&&!$('dialog').open&&panel.classList.contains('expanded')){
+      update(false)
+      button.focus()
+    }
+  }
+  document.addEventListener('keydown',escape)
+  const cleanup=new MutationObserver(()=>{
+    if(panel.isConnected)return
+    document.removeEventListener('keydown',escape)
+    cleanup.disconnect()
+  })
+  cleanup.observe($('#view'),{childList:true})
 }
 export function wireGeometry(c,r,restart){
   const svg=$('#drawing')
+  const panel=$('#geometry')
+  wireFullscreen(panel)
   if(restart){view='Top';zoom=1;dx=dy=0}
   const player=playback(r,colors,restart)
+  function transform(){
+    svg.querySelector('g').setAttribute('transform',`translate(${dx+500} ${dy+144}) scale(${zoom}) translate(-500 -144)`)
+    $('#zoomLevel').textContent=Math.round(zoom*100)+'%'
+    $('#zoomOut').disabled=zoom<=.5
+    $('#zoomIn').disabled=zoom>=10
+    player.layout(view,zoom,dx,dy)
+  }
   function draw(){
     all('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
     $('#caption').textContent=view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':view==='Section'?'Cross section · Not to scale':'Slowed schematic · Losses by region'
-    svg.innerHTML=defs+`<g transform="translate(${dx+500} ${dy+144}) scale(${zoom}) translate(-500 -144)">${view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
-    player.layout(view,zoom,dx,dy)
+    svg.innerHTML=defs+`<g>${view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
+    transform()
   }
   function reset(){zoom=1;dx=dy=0;yaw=.16;tilt=.63;draw()}
   all('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;reset()})
-  all('.zoom button').forEach((btn,i)=>btn.onclick=()=>{if(i===2)return reset();zoom=Math.max(.5,Math.min(4,zoom*(i?1.2:1/1.2)));draw()})
+  function magnify(factor,x=500,y=144){
+    const next=Math.max(.5,Math.min(10,zoom*factor))
+    dx=(x-500)+(dx-x+500)*next/zoom
+    dy=(y-144)+(dy-y+144)*next/zoom
+    zoom=next
+    transform()
+  }
+  $('#zoomIn').onclick=()=>magnify(1.25)
+  $('#zoomOut').onclick=()=>magnify(1/1.25)
+  $('#resetView').onclick=reset
+  svg.onwheel=e=>{
+    if(!panel.classList.contains('expanded')&&!e.ctrlKey)return
+    e.preventDefault()
+    const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+    magnify(Math.exp(-Math.sign(e.deltaY)*.16),point.x,point.y)
+  }
   svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId)}
   svg.onpointermove=e=>{
     if(!svg.hasPointerCapture(e.pointerId))return
-    if(view==='3D'&&!e.shiftKey){yaw+=e.movementX*.008;tilt+=e.movementY*.008}
-    else{dx+=e.movementX*1000/svg.clientWidth;dy+=e.movementY*1000/svg.clientWidth}
-    draw()
+    if(view==='3D'&&!e.shiftKey){yaw+=e.movementX*.008;tilt+=e.movementY*.008;draw()}
+    else{
+      const scale=svg.getScreenCTM().a
+      dx+=e.movementX/scale;dy+=e.movementY/scale
+      transform()
+    }
   }
   draw()
 }

@@ -43,6 +43,15 @@ def check(page):
     assert paused == page.evaluate(bitmap)
     seek(0)
     assert loc("#guided span").all_text_contents()==["1.000","0.000"]
+    click("#fullscreen")
+    page.wait_for_selector("#geometry.expanded")
+    assert loc("#geometry").bounding_box()["width"] == page.viewport_size["width"]
+    click("#zoomIn")
+    assert page.inner_text("#zoomLevel")=="125%"
+    click("#resetView")
+    click("#fullscreen")
+    page.wait_for_selector("#geometry.expanded",state="detached")
+    assert page.input_value("#position")=="0"
     seek(1000)
     assert loc("#guided span").all_text_contents()==[
         page.inner_text(f".port{i} strong").split()[0] for i in range(2)]
