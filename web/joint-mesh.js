@@ -56,16 +56,20 @@ export function jointMesh(c,spread=false){
     }
     const stations=fused?[0,.012,.025,.04,.055,1/14,13/14,.945,.96,.975,.988,1]:
       Array.from({length:41},(_,j)=>j/40)
-    function sweep(layer,segments){
-      return stations.map(u=>{
-        const ring=section(u)
-        const a=layer==='core'?0:ring.alpha
-        return Array.from({length:segments+1},(_,j)=>
-          ring.point(a+(tau-2*a)*j/segments,layer==='core'?ring.core:ring.radius))
-      })
-    }
-    return {section,shell:sweep('shell',64),rod:sweep('core',24),plane:side*plane,side}
+    return {...sweepFiber(section,stations),plane:side*plane,side}
   })
+}
+
+export function sweepFiber(section,stations,glassSegments=64,coreSegments=24){
+  const rings=stations.map(section)
+  function sweep(layer,segments){
+    return rings.map(ring=>{
+      const a=layer==='core'?0:ring.alpha
+      return Array.from({length:segments+1},(_,j)=>
+        ring.point(a+(tau-2*a)*j/segments,layer==='core'?ring.core:ring.radius))
+    })
+  }
+  return {section,shell:sweep('shell',glassSegments),rod:sweep('core',coreSegments)}
 }
 
 export function projectMesh(mesh,yaw,tilt,aspect){
