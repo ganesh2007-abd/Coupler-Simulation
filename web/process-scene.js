@@ -1,6 +1,7 @@
 import {camera} from './joint-mesh.js'
 import {dot,line,surface} from './joint-scene.js'
 import {num} from './shared.js'
+import {processLight,lossAnchor} from './process-light.js'
 
 const tau=Math.PI*2
 const steel=['#283c54','#7698b7','#1c3048','#466381','#344e69','#6485a6']
@@ -121,7 +122,7 @@ function alignment(ctx,p,m){
   const [a,b]=m.fibers
   const from=p([0,0,a.plane]),to=p([0,0,b.plane])
   ctx.save()
-  ctx.globalAlpha=1-m.join
+  ctx.globalAlpha=(1-m.join)**5
   ctx.setLineDash([5,5])
   line(ctx,[from,to],'#99f9dc',2)
   for(const point of [from,to])dot(ctx,point,4,'#94ffe0')
@@ -141,7 +142,7 @@ function label(ctx,anchor,x,y,color,title,right){
   ctx.fillText(title,left+9,y+4)
 }
 
-export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy}){
+export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy},optical){
   const ctx=canvas.getContext('2d')
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
@@ -195,8 +196,9 @@ export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy}){
         line(ctx,seam,'#c1f5fa61',1,'#81e9f74d')
       }
     }
-    surface(ctx,f.rod.map(row=>row.map(p)),colors[i],true,false)
+    surface(ctx,f.rod.map(row=>row.map(p)),optical?'#48607b':colors[i],true,false)
   }
+  if(optical)processLight(ctx,p,m,optical,colors,fit)
   if(fusion){
     heater(ctx,p,m,true,fit)
     clamps(ctx,p,m,true,fit)
@@ -204,9 +206,15 @@ export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy}){
     for(const f of m.fibers)polisher(ctx,p,f,m)
     if(m.step===4)alignment(ctx,p,m)
   }
+  const loss=lossAnchor(ctx,p,m,optical,fit)
   ctx.restore()
   if(zoom>1.6)return
   ctx.font=`600 ${w<530?11:13}px system-ui`
+  if(loss){
+    const amount=optical.jointLoss
+    const text=amount>=.1?num(amount,3)+' mW':num(amount*1000,2)+' µW'
+    label(ctx,[ox+loss[0]*scale*zoom,oy+loss[1]*scale*zoom],14,h-21,'#ff998b',`Joint loss · ${text}`,false)
+  }
   function tag(point,title,color,right=false){
     const [x,y]=p(point)
     label(ctx,[ox+x*scale*zoom,oy+y*scale*zoom],right?w-14:14,right?h-21:21,color,title,right)

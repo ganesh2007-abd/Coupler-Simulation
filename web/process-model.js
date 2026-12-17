@@ -18,6 +18,8 @@ function polishing(c,t){
   const scale=76/Math.max(c.clad1,c.clad2)
   const mount=ease(t,0,.85), release=ease(t,2.93,3.19)
   const rotate=ease(t,3.16,3.93),join=ease(t,4,4.94)
+  // Close most of the visible clearance first, then slow the final approach.
+  const closure=1-(1-join)**5
   const angle=c.angle*rotate
   const halfCuts=[1,2].map(i=>Math.sqrt(c['depth'+i]*(2000*c['r'+i]-c['depth'+i])))
   const longest=Math.max(...halfCuts)
@@ -30,7 +32,7 @@ function polishing(c,t){
     const phi=id===1?0:angle*Math.PI/180,cos=Math.cos(phi),sin=Math.sin(phi)
     const offset=-side*clamp(c.offset*scale/2,-65,65)*rotate
     const clearance=(c.gap+c.film)*scale/2
-    const center=mix(104,clearance+radius-depth*scale,join)
+    const center=mix(104,clearance+radius-depth*scale,closure)
     const plane=side*(center-radius+removed*scale)
     const half=halfCuts[id-1]
     const cutHalfLength=Math.sqrt(removed*(2*block-removed))

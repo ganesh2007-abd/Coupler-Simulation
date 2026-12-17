@@ -1,6 +1,7 @@
 import {$,all,num,icon} from './shared.js'
 import {chapters,processFrame} from './process-model.js'
 import {drawProcess} from './process-scene.js'
+import {meterMarkup,processMeter} from './process-meter.js'
 
 const pause='<svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="4"><path d="M4 2v12M12 2v12"/></svg>'
 const explanations={
@@ -39,6 +40,7 @@ export function processControls(){
   return `<div id="processInfo">
     <div id="chapters" role="group" aria-label="Manufacturing steps"></div>
     <div class="processReadout"><span id="processAction" aria-live="polite"></span><b id="processDimensions"></b></div>
+    ${meterMarkup()}
   </div>`
 }
 
@@ -56,12 +58,19 @@ export function processTransport(){
 }
 
 let speed=1
-export function manufacturing(c,colors){
+export function manufacturing(c,r,colors){
   const canvas=$('#processCanvas'),range=$('#processPosition'),play=$('#playProcess')
   const labels=chapters[c.method]
   $('#chapters').innerHTML=labels.map((name,i)=>`<button><span>${i+1}</span>${name}</button>`).join('')
   const buttons=all('#chapters button')
   const pose={yaw:0,tilt:0}
+  let meter,showLight=true
+  const toggle=$('#processLight')
+  toggle.onclick=()=>{
+    showLight=!showLight
+    toggle.setAttribute('aria-pressed',showLight)
+    paint()
+  }
   let time=0,step=-1,active=false,playing=false,last=0,frame=0
   function paint(){
     if(!active)return
@@ -81,7 +90,13 @@ export function manufacturing(c,colors){
     range.value=Math.round(time*1000)
     range.style.setProperty('--travel',time/labels.length*100+'%')
     range.setAttribute('aria-valuetext',`${labels[step]} · ${Math.round((time-step)*100)}%`)
-    drawProcess(canvas,c,m,colors,pose)
+    if(!meter)meter=processMeter(c,r)
+    const optical=showLight?meter(m):null
+    if(!showLight){
+      $('#processMeter').hidden=true
+      $('#processWarning').hidden=true
+    }
+    drawProcess(canvas,c,m,colors,pose,optical)
   }
   function tick(now){
     if(!active||!canvas.isConnected||canvas.closest('.stale'))return

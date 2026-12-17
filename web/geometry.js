@@ -112,6 +112,7 @@ function projected(c,r){
 }
 export function geometry(){
   return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2>
+  <button id="processLight" aria-pressed="true" title="Show estimated light and power during assembly">${icon('sim',16)}Light estimate</button>
   <button id="manufacture"></button>
   <button id="markers" aria-label="Loss markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div><button id="fullscreen"></button></div>
   ${processControls()}${jointReadout()}${sceneControls()}
@@ -161,7 +162,7 @@ export function wireGeometry(c,r,restart){
   const panel=$('#geometry')
   wireFullscreen(panel)
   if(restart){if(view!=='Manufacturing')view='Top';zoom=1;dx=dy=0}
-  const workshop=manufacturing(c,colors)
+  const workshop=manufacturing(c,r,colors)
   const scene=jointScene(c,r,colors)
   const endView=$('#endView')
   const player=playback(r,colors,restart,scene)
@@ -201,7 +202,7 @@ export function wireGeometry(c,r,restart){
       tab.classList.toggle('active',active)
       tab.setAttribute('aria-pressed',active)
     }
-    $('#caption').textContent=building?'Illustrative motion · Drag to rotate · Shift + drag to pan':solid?'Drag to rotate · Shift + drag to pan · Not to scale':
+    $('#caption').textContent=building?'Estimated optics · Drag to rotate · Shift + drag to pan':solid?'Drag to rotate · Shift + drag to pan · Not to scale':
       detail?(r.trace?'Click along the join to inspect · Loss applied at exit':'Contact schematic · Transfer applied at crossing'):
       view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':view==='Section'?'Cross section · Not to scale':'Slowed schematic · Losses by region'
     svg.innerHTML=defs+`<g>${solid||building?'':detail?jointDiagram(c,r,colors):view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`

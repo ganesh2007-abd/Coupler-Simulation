@@ -385,3 +385,42 @@ body:has(#geometry.expanded){overflow:hidden}
  .expanded .processReadout{flex-direction:row;padding-top:5px;font-size:11px}
  .expanded #processBar{height:44px}
 }
+
+/* Optical monitor for the manufacturing timeline */
+#geometry:not(.process-view) #processLight{display:none}
+#geometry #processLight{border:1px solid #405471;gap:6px}
+#geometry #processLight[aria-pressed=true]{color:#98e7ff;background:#153d59;border-color:#377da1}
+#processMeter,#processWarning{margin-top:7px;border:1px solid #2c4863;border-radius:8px;background:#09192cd9}
+#processWarning{color:#ffbb91;font-size:12px;padding:14px}
+#processMeter{display:grid;grid-template-columns:1.2fr 1fr .95fr 1.25fr;padding:9px 0}
+#processMeter>div{padding:0 14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 8px;min-width:0}
+#processMeter>div+div{border-left:1px solid #2b425c}
+#processMeter span{font-size:11px;color:#b9cde5}
+#processMeter b{font-size:14px;font-weight:600;grid-column:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+#processMeter em{font-style:normal}
+#processOut1{color:#61dbff}
+#processOut2{color:#ffc069}
+#processCross,#exchangeTrend{color:#7ff3d5}
+#processLoss,#lossTrend{color:#ff998b}
+#processMeter svg{width:100%;max-width:102px;height:35px;grid-area:1/2/3/3;justify-self:end}
+#processRatio{grid-area:1/2/3/3;width:100%;height:6px;border-radius:3px;background:linear-gradient(to right,#38caff var(--part),#ffb748 var(--part))}
+#geometry.process-view:not(.expanded) #drawing{height:clamp(272px,24vw,440px)}
+@container (max-width:825px){
+ #processMeter>div{padding:0 8px;gap:2px 4px}
+ #processMeter b{font-size:12px}
+ #processMeter{grid-template-columns:1.2fr 1fr .82fr 1.2fr}
+ #processRatio{display:none}
+}
+@container (max-width:660px){
+ #processMeter{grid-template-columns:1fr 1fr;row-gap:8px;padding:7px 0}
+ #processMeter>div:nth-child(3){border-left:0}
+ #processRatio{display:block}
+ #processMeter svg{height:28px}
+ #geometry.process-view .geohead h2{display:none}
+ #geometry.process-view:not(.expanded) #drawing{height:235px}
+}
+@media(max-height:500px){
+ #geometry.expanded #processMeter{grid-template-columns:repeat(4,1fr);padding:4px 0}
+ #geometry.expanded #processMeter :is(svg,i){display:none}
+ #geometry.expanded #processMeter b{font-size:11px}
+}

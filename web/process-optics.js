@@ -1,7 +1,12 @@
 // The solver describes the finished device. These schedules assign a
 // fraction of its interaction to a pose, not to a measured process time.
-export function interaction(c,m){
-  return c.method==='fusion' ? .2*m.fuse+.8*m.draw : m.join**5
+export function progress(c,m){
+  return c.method==='fusion' ? (m.fuse+m.draw)/2 : m.join
+}
+
+export function interaction(c,x){
+  if(c.method==='fusion')return x<=.5 ? .4*x : .2+1.6*(x-.5)
+  return Math.max(0,2*x-1)**2
 }
 
 const sum=pair=>pair[0]+pair[1]
@@ -50,12 +55,12 @@ export function processOptics(c,r){
     const excess=end?r.excess:useful?Math.max(0,-10*Math.log10(useful/r.input)):null
     const jointLoss=Math.max(0,sum(mixed)-sum(exit))
     const net=mixed[1]-entry[1]
-    const cross=sum(entry)===0||launch[0]&&launch[1]?null:
-      100*mixed[launch[0]?1:0]/sum(entry)
+    const cross=sum(entry)===0||(launch[0]&&launch[1])?null:
+      Math.min(100,100*mixed[launch[0]?1:0]/sum(entry))
     return {f,outputs,mixed,exit,split,excess,jointLoss,net,cross}
   }
   function frame(m){
-    const f=interaction(c,m),state=at(f)
+    const x=progress(c,m),f=interaction(c,x),state=at(f)
     if(!state)return null
     const half=fusion ? m.halfWaist/(m.grip+49)/2 : 0
     const start=.5-half,stop=.5+half
@@ -68,7 +73,7 @@ export function processOptics(c,r){
       if(coarse)return null
       return traceAt(r.trace,f*(u-start)/(stop-start))
     }
-    return {...state,power,start,stop,entry,input:r.input,coarse}
+    return {...state,x,power,start,stop,entry,input:r.input,coarse}
   }
   return {at,frame,coarse}
 }

@@ -29,13 +29,13 @@ test('polished approach uses calibrated endpoint and keeps transfer separate fro
   const c={...base,method:'polish',radiation:0,connector2:2}
   const r={...result,geometry:{...result.geometry,cross:40,other:1}}
   const optics=processOptics(c,r)
-  const m=optics.frame({join:.5})
-  near(m.cross,40/32)
+  const m=optics.frame({join:.75})
+  near(m.cross,10)
   near(m.power(.499)[1],0)
-  near(m.power(.5)[1],.4/32*10**(-.1/32))
+  near(m.power(.5)[1],.1*10**(-.1/4))
   near(m.outputs[1],m.exit[1]*gain)
   near(m.exit[0]+m.exit[1]+m.jointLoss,1)
-  near(interaction(c,{join:0}),0)
+  near(interaction(c,.5),0)
 })
 
 test('accounts for phase, incoherent inputs, reverse launch and total reflection',()=>{
