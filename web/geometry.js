@@ -2,6 +2,8 @@ import {icon,$,all,num,fixed} from './shared.js'
 import {transport,playback} from './playback.js'
 import {jointDiagram,jointReadout} from './joint.js'
 import {jointScene,sceneControls} from './joint-scene.js'
+import {manufacturing,processControls,processTransport} from './manufacturing.js'
+let returnView='Top'
 let view='Top', zoom=1, dx=0, dy=0, yaw=.16, tilt=.63
 const colors=['#31ccff','#ffb748']
 const path=(d,col,width=1,extra='')=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" ${extra}/>`
@@ -109,13 +111,15 @@ function projected(c,r){
   return s+guides.join('')+names.join('')+text(175,252,fusion?`Join  ${c.join} mm`:`${c.angle}°  ·  r₁ / r₂  ${c.r1} / ${c.r2} mm`)
 }
 export function geometry(){
-  return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2><button id="markers" aria-label="Loss markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div><button id="fullscreen"></button></div>
-  ${jointReadout()}${sceneControls()}
+  return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2>
+  <button id="manufacture"></button>
+  <button id="markers" aria-label="Loss markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div><button id="fullscreen"></button></div>
+  ${processControls()}${jointReadout()}${sceneControls()}
   <div class="stage"><svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
-  <canvas id="light" aria-hidden="true"></canvas></div>
+  <canvas id="light" aria-hidden="true"></canvas><canvas id="processCanvas" aria-hidden="true"></canvas></div>
   <div class="caption">${icon('info',14)} <span id="caption"></span></div>
   <div class="zoom"><button id="focusJoint" aria-pressed="false">${icon('focus')}<span>Zoom to joint</span></button><button id="zoomOut" title="Zoom out" aria-label="Zoom out">${icon('minus')}</button><span id="zoomLevel"></span><button id="zoomIn" title="Zoom in" aria-label="Zoom in">${icon('plus')}</button><button id="resetView" title="Reset view" aria-label="Reset view">${icon('fit')}</button></div>
-  ${transport()}</section>`
+  ${transport()}${processTransport()}</section>`
 }
 
 function wireFullscreen(panel){
@@ -156,7 +160,8 @@ export function wireGeometry(c,r,restart){
   const svg=$('#drawing')
   const panel=$('#geometry')
   wireFullscreen(panel)
-  if(restart){view='Top';zoom=1;dx=dy=0}
+  if(restart){if(view!=='Manufacturing')view='Top';zoom=1;dx=dy=0}
+  const workshop=manufacturing(c,colors)
   const scene=jointScene(c,r,colors)
   const endView=$('#endView')
   const player=playback(r,colors,restart,scene)
@@ -170,9 +175,14 @@ export function wireGeometry(c,r,restart){
     $('#zoomOut').disabled=zoom<=.5
     $('#zoomIn').disabled=zoom>=10
     player.layout(view,zoom,dx,dy)
+    workshop.layout(view==='Manufacturing',zoom,dx,dy)
   }
   function draw(){
     const detail=detailView(),solid=view==='Joint3D'
+    const building=view==='Manufacturing'
+    panel.classList.toggle('process-view',building)
+    $('#manufacture').innerHTML=building?icon('sim',16)+'Back to light':icon('geo',16)+'Manufacturing 3D'
+    svg.setAttribute('aria-label',building?'Manufacturing model. Drag to rotate.':'Coupler schematic')
     $('#jointData').hidden=!detail
     $('#layers').hidden=!solid
     $('#sceneNote').textContent=scene.note()
@@ -181,7 +191,7 @@ export function wireGeometry(c,r,restart){
     focus.setAttribute('aria-pressed',detail)
     focus.querySelector('span').textContent=detail?'Overview':'Zoom to joint'
     focus.title=detail?'Return to overview':'Zoom to joining region'
-    $('.geohead h2').lastChild.textContent=detail?'Joining region':'Light propagation'
+    $('.geohead h2').lastChild.textContent=building?(c.method==='fusion'?'Fused taper · 3D':'Side polishing · 3D'):detail?'Joining region':'Light propagation'
     for(const tab of tabs){
       const key=tab.dataset.view
       tab.hidden=detail&&['Side','Section'].includes(key)
@@ -190,15 +200,16 @@ export function wireGeometry(c,r,restart){
       tab.classList.toggle('active',active)
       tab.setAttribute('aria-pressed',active)
     }
-    $('#caption').textContent=solid?'Drag to rotate · Shift + drag to pan · Not to scale':
+    $('#caption').textContent=building?'Illustrative motion · Drag to rotate · Shift + drag to pan':solid?'Drag to rotate · Shift + drag to pan · Not to scale':
       detail?(r.trace?'Click along the join to inspect · Loss applied at exit':'Contact schematic · Transfer applied at crossing'):
       view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':view==='Section'?'Cross section · Not to scale':'Slowed schematic · Losses by region'
-    svg.innerHTML=defs+`<g>${solid?'':detail?jointDiagram(c,r,colors):view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
+    svg.innerHTML=defs+`<g>${solid||building?'':detail?jointDiagram(c,r,colors):view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
     transform()
   }
   function reset(end=false){
     zoom=1;dx=dy=0;yaw=.16;tilt=.63
     scene.reset(end)
+    workshop.reset()
     endView.setAttribute('aria-pressed',end)
     draw()
   }
@@ -208,7 +219,13 @@ export function wireGeometry(c,r,restart){
     else{previous=view==='Section'?'Top':view;view=view==='3D'?'Joint3D':'Joint'}
     reset()
   }
-  svg.ondblclick=()=>focus.click()
+  $('#manufacture').onclick=()=>{
+    if(view==='Manufacturing')view=returnView
+    else{ returnView=view;view='Manufacturing' }
+    reset()
+  }
+  $('#inspectAssembly').onclick=()=>{view='Joint3D';reset()}
+  svg.ondblclick=()=>view==='Manufacturing'?reset():focus.click()
   tabs.forEach(btn=>btn.onclick=()=>{
     view=detailView()?(btn.dataset.view==='3D'?'Joint3D':'Joint'):btn.dataset.view
     reset()
@@ -260,7 +277,8 @@ export function wireGeometry(c,r,restart){
       magnify(distance()/before,mid.x,mid.y)
       return
     }
-    if(view==='Joint3D'&&!e.shiftKey){
+    if(view==='Manufacturing'&&!e.shiftKey){workshop.rotate(x,y);transform()}
+    else if(view==='Joint3D'&&!e.shiftKey){
       if(x||y)endView.setAttribute('aria-pressed',false)
       scene.rotate(x,y);transform()
     }

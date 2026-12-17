@@ -269,7 +269,7 @@ export function playback(r,colors,restart,scene){
     ctx.restore()
   }
   function paint(){
-    if(!tracks.length||!canvas.width)return
+    if(view==='Manufacturing'||!tracks.length||!canvas.width)return
     const showLight=!solid||scene.layers.flow
     if(showLight)paintBase(launching?Math.floor(t*samples):samples)
     ctx.resetTransform()
@@ -302,7 +302,7 @@ export function playback(r,colors,restart,scene){
   }
   function tick(now){
     frame=0
-    if(!panel.isConnected||!playing||view==='Section'||panel.closest('.stale'))return
+    if(!panel.isConnected||!playing||view==='Section'||view==='Manufacturing'||panel.closest('.stale'))return
     if(last)t+=Math.min(80,now-last)*speed/period
     if(t>=1){launching=false;t%=1}
     last=now
@@ -317,7 +317,7 @@ export function playback(r,colors,restart,scene){
     play.setAttribute('aria-label',play.title)
     toggle.setAttribute('aria-pressed',markers)
     paint()
-    if(playing&&view!=='Section')frame=requestAnimationFrame(tick)
+    if(playing&&view!=='Section'&&view!=='Manufacturing')frame=requestAnimationFrame(tick)
   }
   speedControl.value=speed
   speedControl.onchange=()=>{speed=Number(speedControl.value)}

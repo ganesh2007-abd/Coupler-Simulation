@@ -5,7 +5,7 @@ const tau=Math.PI*2
 const mix=(a,b,t)=>a+(b-a)*t
 const between=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t))
 
-function line(ctx,points,color,width=1,fill=null){
+export function line(ctx,points,color,width=1,fill=null){
   ctx.beginPath()
   ctx.moveTo(points[0][0],points[0][1])
   for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1])
@@ -13,7 +13,7 @@ function line(ctx,points,color,width=1,fill=null){
   if(color){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
 }
 
-function dot(ctx,p,r,color){
+export function dot(ctx,p,r,color){
   ctx.beginPath()
   ctx.arc(p[0],p[1],r,0,tau)
   ctx.fillStyle=color
@@ -22,7 +22,7 @@ function dot(ctx,p,r,color){
 
 // Angular strips of the swept glass. Back and front faces both contribute
 // to the inspection view. Cache the shaded surfaces until the camera changes.
-function surface(ctx,rows,tint,core,polished){
+export function surface(ctx,rows,tint,core,polished){
   const mid=rows[Math.floor(rows.length/2)]
   const axis=between(rows[0][0],rows[0][Math.floor(mid.length/2)],.5)
   const far=between(rows.at(-1)[0],rows.at(-1)[Math.floor(mid.length/2)],.5)

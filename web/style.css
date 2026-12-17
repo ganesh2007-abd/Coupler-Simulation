@@ -323,3 +323,61 @@ body:has(#geometry.expanded){overflow:hidden}
   .expanded #layers{padding:5px 10px 0;justify-content:center}
   .expanded #sceneNote{display:none}
 }
+
+/* Manufacturing shares the light viewer's camera controls and fullscreen stage. */
+#geometry #manufacture,#geometry #inspectAssembly{color:#8df3df;background:#134044;border:1px solid #327671;gap:6px}
+#geometry :is(#manufacture,#inspectAssembly):hover{color:white;background:#205e60}
+#geometry:not(.process-view) :is(#processInfo,#processBar,#processCanvas),
+#geometry.process-view :is(#markers,.views,.transport,#focusJoint,#light){display:none}
+#geometry.process-view #manufacture{margin-left:auto}
+#geometry.process-view:not(.expanded) .stage{margin:0 auto 44px}
+#geometry.process-view:not(.expanded) #drawing{height:clamp(310px,27vw,490px);margin:0}
+#processCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#processInfo{margin:65px 20px 0;flex:none}
+.expanded #processInfo{margin-top:16px}
+#chapters{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#geometry #chapters button{border-bottom:2px solid #344a66;border-radius:6px 6px 0 0;padding:8px 3px;color:#bed1ea}
+#chapters span{display:grid;place-items:center;border-radius:50%;width:19px;height:19px;background:#354e68;font-size:11px}
+#geometry #chapters .passed{border-color:#3f968e}
+#geometry #chapters [aria-current=step]{background:#164449;border-color:#65ebcf;color:white}
+#chapters [aria-current=step] span{color:#0d2931;background:#75ead0}
+.processReadout{display:flex;justify-content:space-between;gap:5px;padding:13px 0 4px;font-size:13px;color:#dceaff}
+#processDimensions{font-weight:500;color:#8af5df;font-variant-numeric:tabular-nums}
+#processBar{height:63px;flex:none;display:flex;align-items:center;gap:9px;padding:0 18px;background:#071528a6;border-top:1px solid #92b8d329;font-size:12px}
+#geometry #playProcess{border-radius:50%;background:#79ebd2;color:#0a2936;width:32px;height:32px;padding:0;flex:none}
+#geometry #replayProcess{padding:5px}
+#geometry #prevStep,#geometry #nextStep{font-size:23px;padding:1px 7px;line-height:1}
+#stepNumber{font-variant-numeric:tabular-nums;white-space:nowrap}
+#processPosition{margin:0 7px;flex:1;padding:0;cursor:pointer;accent-color:#79ebd2}
+#processSpeed{padding:5px 3px;color:#deecff;background:#152b44;border:1px solid #32465f}
+@container (max-width:905px){
+ #geometry:not(.process-view) .geohead h2{display:none}
+}
+@container (max-width:710px){
+ #geometry #markers{font-size:0;gap:0;padding:5px}
+ #geometry .views button{padding:5px}
+ #processInfo{margin:52px 10px 0}
+ #processBar{gap:4px;padding:0 10px}
+ .processReadout{font-size:12px;flex-direction:column;align-items:center;text-align:center;padding-top:9px}
+ #geometry #chapters button{flex-direction:column;gap:3px;padding:5px 1px;font-size:11px}
+}
+@container (max-width:570px){
+ #geometry.process-view .geohead h2{font-size:12px}
+ #geometry #manufacture{padding:5px;gap:4px;font-size:11px}
+ #geometry.process-view:not(.expanded) #drawing{height:250px}
+ #geometry #processBar{height:92px;display:grid;grid-template-columns:32px 25px 48px 21px auto 21px 1fr;padding:6px 9px}
+ #processPosition{grid-column:1/-1;grid-row:1;width:100%;margin:0}
+ #geometry #inspectAssembly{padding:6px 3px;font-size:11px}
+ #inspectAssembly svg{display:none}
+ #stepNumber{text-align:center}
+}
+@container (max-width:430px){
+ #geometry:not(.process-view) #manufacture{font-size:0;gap:0}
+ #geometry #chapters button{font-size:10px}
+}
+@media(max-height:480px){
+ .expanded #processInfo{margin-top:3px}
+ .expanded #chapters span{display:none}
+ .expanded .processReadout{flex-direction:row;padding-top:5px;font-size:11px}
+ .expanded #processBar{height:44px}
+}
