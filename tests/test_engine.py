@@ -68,3 +68,20 @@ def test_mesh_and_step_refinement():
     p = [simulate(IDEAL | dict(profile="Cosine shoulders",transition=.4,detune=1),
                   steps=n)["split"] for n in (20,80,320)]
     assert abs(p[2]-p[1]) < abs(p[1]-p[0])
+
+
+def test_analytical_detuning_and_custom_profile():
+    k, d, length = .82, .6, 2.3
+    q = np.hypot(k,d)
+    expected = (k*np.sin(q*length)/q)**2
+    r = simulate(IDEAL | dict(kappa=k,join=length,detune=2*d))
+    assert r["outputs"][1] == pytest.approx(expected)
+    r = simulate(IDEAL | dict(profile="Custom",custom="0,1,0"))
+    assert r["outputs"][1] == pytest.approx(np.sin(np.pi/8)**2)
+
+
+def test_default_modes_and_dark_port():
+    assert 1.444 < simulate()["leads"][0]["neff"] < 1.449
+    r = simulate(IDEAL | dict(reflection=100))
+    assert r["outputs"] == [0,0] and r["excess"] is None
+    assert r["budget"]["Reflection"] == pytest.approx(1)

@@ -128,7 +128,7 @@ function show(i){
   if(!last||dirty){toast('Run the simulation with your changes first.');return}
   page=i
   $('#title').textContent=titles[i]
-  status(i===0?'Calculated':'',i===0)
+  status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':'Supplied transfer'):'Calculated'):'',i===0)
   all('nav button').forEach((n,j)=>n.classList.toggle('active',i===j))
   $('#view').innerHTML=''
   $('main').scrollTop=0

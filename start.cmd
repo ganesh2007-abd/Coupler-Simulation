@@ -14,6 +14,6 @@ if errorlevel 1 (
 if errorlevel 1 goto fail
 exit /b 0
 :fail
-echo Startup failed. Check Python 3.12, dependencies and whether port 8765 is already in use.
+echo Startup failed. Check Python 3.12, dependencies and whether port 8766 is already in use.
 pause
 exit /b 1

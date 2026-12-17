@@ -16,8 +16,7 @@ export function chart(host,points,names,xlabel,unit,{min=0,max=null}={}){
     let svg=''
     for(let i=0;i<=4;i++){
       const v=low+(high-low)*i/4,x=x0+(x1-x0)*i/4
-      svg+=`<path d="M${L} ${Y(v)}H${W-R}" stroke="#dfe6ef" stroke-dasharray="4 4"/>`+label(L-10,Y(v)+4,num(v,3),'end')+label(X(x),H-23,num(x,3))
-      if(x0===x1&&i===0)break
+      svg+=`<path d="M${L} ${Y(v)}H${W-R}" stroke="#dfe6ef" stroke-dasharray="4 4"/>`+label(L-10,Y(v)+4,num(v,3),'end')+(x0!==x1||i===0?label(X(x),H-23,num(x,3)):'')
     }
     svg+=label(W/2,H-3,xlabel)+`<g transform="translate(13 106) rotate(-90)">${label(0,0,(log?'log₁₀ ':'')+unit)}</g>`
     names.forEach((_,j)=>{
@@ -27,7 +26,10 @@ export function chart(host,points,names,xlabel,unit,{min=0,max=null}={}){
     })
     host.innerHTML=`<div class="legend">${names.map((n,i)=>`<span><i style="background:${palette[i]}"></i>${esc(n)}</span>`).join('')}<div><button title="Toggle log scale">${log?'Linear':'Log'}</button><button title="Reset chart">${icon('fit',15)}</button><button title="Download SVG">${icon('export',15)}</button></div></div><div class="plot"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">${svg}</svg><output hidden></output></div>`
     const [scale,reset,save]=host.querySelectorAll('button'), plot=host.querySelector('.plot'), tip=host.querySelector('output')
-    save.onclick=()=>download('chart.svg',plot.firstChild.outerHTML,'image/svg+xml')
+    save.onclick=()=>{
+      const legend=names.map((name,i)=>`<g transform="translate(${L+138*i} -12)"><circle r="4" fill="${palette[i]}"/>${label(10,4,name,'start')}</g>`).join('')
+      download('chart.svg',plot.firstChild.outerHTML.replace('0 0 620 235','0 -30 620 265').replace('</svg>',legend+'</svg>'),'image/svg+xml')
+    }
     reset.onclick=()=>{a=0;b=points.length-1;log=false;draw()}
     scale.onclick=()=>{log=!log;draw()}
     const index=e=>Math.min(b,Math.max(a,Math.round(a+((e.clientX-plot.getBoundingClientRect().left)*W/plot.clientWidth-L)/(W-L-R)*(b-a))))

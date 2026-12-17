@@ -11,8 +11,8 @@ export function render(c,r){
   const losses=Object.entries(r.budget)
   $('#view').innerHTML=geometry()+`
     <div class="metrics">${tiles}
-    <article class="metric"><label>${icon('split')}Splitting ratio</label><strong>${r.split==null?'—':fixed(r.split,1)+' <b>:</b> '+fixed(100-r.split,1)}</strong><div class="ratio"><div style="width:${r.split||0}%"></div></div></article>
-    <article class="metric"><label>${icon('loss')}Excess loss</label><strong>${fixed(r.excess)} <small>dB</small></strong><span>${fixed(r.efficiency,2)}% efficiency</span></article></div>
+    <article class="metric"><label>${icon('split')}Splitting ratio</label><strong>${r.split==null?'—':fixed(r.split,1)+' <b>:</b> '+fixed(100-r.split,1)}</strong><div class="ratio" ${r.split==null?'hidden':''}><div style="width:${r.split||0}%"></div></div></article>
+    <article class="metric"><label>${icon('loss')}Excess loss</label><strong>${r.excess==null?'∞':fixed(r.excess)} <small>dB</small></strong><span>${fixed(r.efficiency,2)}% efficiency</span></article></div>
     <div class="bottom"><article class="panel"><div class="row"><h2>${icon('sim',20)}${fusion?'Power propagation':'Port power'}</h2>
     ${fusion?'<select id="series" aria-label="Chart"><option>Guided power</option><option>Coupling κ</option></select>':''}</div>
     <div id="chart"></div>

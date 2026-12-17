@@ -17,6 +17,11 @@ API = {"/simulate": simulate, "/study": study, "/measure": measurements}
 LIMIT = threading.BoundedSemaphore(2)
 
 
+class LocalServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR can create two listeners on the same port.
+    allow_reuse_address = False
+
+
 class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         port = self.server.server_port
@@ -86,10 +91,24 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--port",type=int,default=8766)
     parser.add_argument("--no-browser",action="store_true")
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1",args.port), Handler) as server:
+    try:
+        instance = LocalServer(("127.0.0.1",args.port), Handler)
+    except OSError:
+        from http.client import HTTPConnection
+        conn = HTTPConnection("127.0.0.1",args.port,timeout=2)
+        conn.request("GET","/schema")
+        other = json.loads(conn.getresponse().read(64000))
+        conn.close()
+        if other.get("version") != VERSION or other.get("defaults") != DEFAULTS:
+            raise
+        print("Coupler Studio is already running.")
+        if not args.no_browser:
+            webbrowser.open(f"http://127.0.0.1:{args.port}/")
+        raise SystemExit(0)
+    with instance as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print("Coupler Studio",url,flush=True)
         if not args.no_browser:
