@@ -1,0 +1,64 @@
+import numpy as np
+import pytest
+from optics.engine import simulate, mw
+from optics.modes import supermodes
+
+IDEAL = dict(solver="Specified κ", kappa=np.pi/4, join=1, radiation=0,
+             connector1=0, connector2=0, atten1=0, atten2=0)
+
+
+def test_balanced():
+    r = simulate(IDEAL)
+    np.testing.assert_allclose(r["outputs"], [.5, .5])
+    np.testing.assert_allclose(r["insertion"], [3.01029995664]*2)
+    assert abs(r["excess"]) < 1e-10
+    assert mw(0,"dBm") == mw(.001,"W") == mw(1,"mW")
+
+
+@pytest.mark.parametrize("change", [dict(join=0), dict(kappa=0)])
+def test_no_coupling(change):
+    assert simulate(IDEAL | change)["outputs"] == [1,0]
+
+
+@pytest.mark.parametrize("phase, power", [(90,0),(-90,2),(0,1)])
+def test_phase(phase, power):
+    c = IDEAL | dict(ports="2×2", launch="Coherent", phase=phase)
+    assert simulate(c)["outputs"][0] == pytest.approx(power)
+    assert simulate(c | dict(launch="Incoherent"))["outputs"][0] == pytest.approx(1)
+    assert simulate(c)["insertion"] is None
+
+
+@pytest.mark.parametrize("method", ["fusion","polish"])
+def test_balance(method):
+    for launch in ["A","B","Coherent","Incoherent"]:
+        c = dict(method=method, ports="2×2", launch=launch, phase=27,
+                 reflection=3, bend2=.25, absorption=.6, connector1=.4)
+        r = simulate(c)
+        assert abs(r["residual"]) < 1e-10
+        assert min(r["outputs"]) >= 0 and sum(r["outputs"]) <= r["input"]
+        assert r == simulate(c)
+        assert np.linalg.norm(np.array(r["matrixReal"])+1j*np.array(r["matrixImag"]),2) <= 1+1e-10
+
+
+def test_polish_and_lengths():
+    c = IDEAL | dict(method="polish", cross=30, atten1=1)
+    r = simulate(c)
+    assert r["geometry"]["one"]["residual"] == pytest.approx(1.4)
+    assert 0 < r["geometry"]["area"] < 125**2
+    assert r["outputs"][0] > simulate(c | dict(length1=1000))["outputs"][0]
+    assert simulate(c | dict(reflection=100))["split"] is None
+
+
+@pytest.mark.parametrize("params", [dict(method="polish",depth1=60),dict(pitch=29),
+    dict(ncore1=1.4),dict(power1=0),dict(wave=float("nan")),dict(length1=.0001)])
+def test_invalid(params):
+    with pytest.raises(ValueError):
+        simulate(params)
+
+
+def test_mesh_and_step_refinement():
+    k = [supermodes(20,16,1550,1.444,1,n)["kappa"] for n in (20,32,48)]
+    assert abs(k[-1]-k[0])/k[-1] < .01
+    p = [simulate(IDEAL | dict(profile="Cosine shoulders",transition=.4,detune=1),
+                  steps=n)["split"] for n in (20,80,320)]
+    assert abs(p[2]-p[1]) < abs(p[1]-p[0])

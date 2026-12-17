@@ -1,0 +1,76 @@
+"""Named engineering units. Bounds also protect interactive numerical work."""
+from math import isfinite
+
+CHOICES = {
+    "method": ["fusion", "polish"], "ports": ["1×2", "2×2"],
+    "launch": ["A", "B", "Coherent", "Incoherent"],
+    "solver": ["Waist modes", "Specified κ"],
+    "profile": ["Uniform", "Linear shoulders", "Cosine shoulders", "Custom"],
+    "grid": [20, 32, 48],
+}
+
+# Default, minimum, maximum, unit
+FIELDS = {
+    "wave": (1550, 400, 2400, "nm"), "power1": (1, 0, 10000, "mW"),
+    "power2": (1, 0, 10000, "mW"), "phase": (0, -360, 360, "°"),
+    "join": (5.2, 0, 500, "mm"), "waist": (20, 1, 500, "µm"),
+    "pitch": (16, 0.01, 500, "µm"), "medium": (1, 1, 2, ""),
+    "transition": (1, 0, 250, "mm"), "kappa": (.2, 0, 1000, "rad/mm"),
+    "detune": (0, -1000, 1000, "rad/mm"),
+    "angle": (90, 0, 180, "°"), "offset": (0, -5000, 5000, "µm"),
+    "gap": (0, 0, 100, "µm"), "film": (0, 0, 100, "µm"),
+    "adhesive": (1.45, 1, 3, ""), "roughness": (0, 0, 10000, "nm"),
+    "cross": (10, 0, 100, "%"),
+    "radiation": (.08, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
+    "other": (0, 0, 100, "dB"), "reflection": (0, 0, 100, "%"),
+    "temperature": (20, -273, 3000, "°C"), "furnace": (0, 0, 4000, "°C"),
+    "duration": (0, 0, 86400, "s"), "zone": (0, 0, 500, "mm"),
+    "pull": (0, 0, 1000, "mm"), "speed": (0, 0, 1000, "mm/s"),
+    "cooling": (0, 0, 10000, "°C/s"),
+}
+for i in "12":
+    for key, spec in {
+        "length": (1, .00001, 100000, "m"), "core": (8.2, .1, 1000, "µm"),
+        "clad": (125, 1, 2000, "µm"), "ncore": (1.449, 1, 3, ""),
+        "nclad": (1.444, 1, 3, ""), "atten": (.2, 0, 100, "dB/km"),
+        "connector": (.1, 0, 100, "dB"), "bend": (0, 0, 100, "dB"),
+        "r": (25, .1, 10000, "mm"), "depth": (57, .001, 1000, "µm"),
+    }.items():
+        FIELDS[key+i] = spec
+
+DEFAULTS = {k:v[0] for k,v in {**FIELDS, **CHOICES}.items()}
+DEFAULTS.update(notes="", custom="0, 1, 1, 0", polarization="Unspecified", material="Silica example")
+
+
+def config(params):
+    if not isinstance(params, dict) or params.keys()-DEFAULTS.keys():
+        raise ValueError("Unrecognized configuration fields.")
+    c = DEFAULTS | params
+    for k, (_, lo, hi, unit) in FIELDS.items():
+        x = c[k]
+        if type(x) not in (float, int) or not isfinite(x) or not lo <= x <= hi:
+            raise ValueError(f"{k} must be between {lo} and {hi} {unit}.")
+    for k, options in CHOICES.items():
+        if c[k] not in options:
+            raise ValueError(f"Invalid {k}.")
+    for k in ("notes", "custom", "polarization", "material"):
+        if not isinstance(c[k], str) or len(c[k]) > 4000:
+            raise ValueError(f"Invalid {k} text.")
+    for i in "12":
+        if c["core"+i] >= c["clad"+i] or c["ncore"+i] <= c["nclad"+i]:
+            raise ValueError(f"Fiber {i} needs a smaller core than cladding and a higher core index.")
+    if c["ports"] == "1×2":
+        c["launch"] = "A"
+    if c["method"] == "fusion":
+        if c["join"] > 1000*min(c["length1"], c["length2"]):
+            raise ValueError("Join exceeds fiber length.")
+        if c["pitch"] > c["waist"] or c["waist"] > min(c["clad1"], c["clad2"]):
+            raise ValueError("Require pitch ≤ waist lobe diameter ≤ cladding diameter.")
+        if c["solver"] == "Waist modes":
+            if any(c[k+"1"] != c[k+"2"] for k in ("clad","core","ncore","nclad")):
+                raise ValueError("Symmetric waist requires matching fibers. Use specified κ and Δβ for unequal guides.")
+            if c["medium"] >= c["nclad1"]:
+                raise ValueError("Waist index must exceed the surrounding index.")
+        if c["profile"] in ("Linear shoulders","Cosine shoulders") and c["transition"]*2 > c["join"]:
+            raise ValueError("Two transitions must fit inside the join.")
+    return c
