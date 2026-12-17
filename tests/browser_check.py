@@ -139,8 +139,63 @@ def check(page):
     assert page.is_disabled("#save")
     click("#run")
     ready()
+    # Manufacturing is independent of the optical playback. Exercise
+    # the fused sequence in full screen, then change method in place.
+    click("#manufacture")
+    page.wait_for_function("Number(document.querySelector('#processPosition').value)>15")
+    click("#playProcess")
+    assert not page.is_visible("#light")
+    assert page.is_visible("#processCanvas")
+    click("#fullscreen")
+    page.wait_for_selector("#geometry.expanded")
+    click("#chapters button:nth-child(2)")
+    build_bitmap = "()=>document.querySelector('#processCanvas').toDataURL()"
+    heating = page.evaluate(build_bitmap)
+    page.wait_for_timeout(120)
+    assert heating == page.evaluate(build_bitmap)
+    click("#nextStep")
+    click("#nextStep")
+    assert "grips pull" in page.inner_text("#processAction")
+    assert page.input_value("#processPosition")=="3550"
+    stretching = page.evaluate(build_bitmap)
+    assert stretching != heating
+    bounds=loc("#drawing").bounding_box()
+    x,y=bounds["x"]+bounds["width"]/2,bounds["y"]+bounds["height"]/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+62,y-50,steps=3)
+    page.mouse.up()
+    assert stretching != page.evaluate(build_bitmap)
+    click("#zoomIn")
+    assert page.inner_text("#zoomLevel")=="125%"
+    click("#resetView")
+    assert page.input_value("#processPosition")=="3550"
+    click("#fullscreen")
+    page.wait_for_selector("#geometry.expanded",state="detached")
     click('[data-value="polish"]')
     ready()
+    assert "Polish 1" in page.inner_text("#chapters")
+    def process_seek(pos):
+        loc("#processPosition").evaluate("""(el,p)=>{
+            el.value=p
+            el.dispatchEvent(new Event('input'))
+        }""",pos)
+    process_seek(1450)
+    assert "r₁" in page.inner_text("#processDimensions")
+    polished = page.evaluate(build_bitmap)
+    click("#nextStep")
+    assert "r₂" in page.inner_text("#processDimensions")
+    assert page.evaluate(build_bitmap) != polished
+    process_seek(6000)
+    assert "90°" in page.inner_text("#processDimensions")
+    assert page.is_disabled("#nextStep")
+    click("#replayProcess")
+    page.wait_for_function("Number(document.querySelector('#processPosition').value)<900")
+    click("#inspectAssembly")
+    assert page.is_visible("#layers") and page.is_visible("#light")
+    assert not page.is_visible("#processCanvas")
+    click("#focusJoint")
+    click('[data-view="Top"]')
     assert "Projected overlap" in page.inner_text("#view")
     page.fill('[name="depth1"]', "61")
     click("#run")
@@ -239,6 +294,13 @@ def check(page):
     assert loc("#geometry").evaluate("p=>p.scrollWidth<=p.clientWidth")
     page.keyboard.press("Escape")
     page.wait_for_selector("#geometry.expanded",state="detached")
+    page.emulate_media(reduced_motion="reduce")
+    click("#manufacture")
+    assert page.is_visible("#processBar")
+    assert loc("#geometry").evaluate("p=>p.scrollWidth<=p.clientWidth")
+    assert loc("#playProcess").get_attribute("aria-label")=="Play manufacturing"
+    click("#manufacture")
+    assert page.is_visible("#layers")
     assert not errors, errors
 
 

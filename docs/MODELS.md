@@ -94,6 +94,14 @@ For a side-polished joint each cross section is clipped by the plane at the spec
 
 The camera, layer visibility and exploded spacing are display settings. They do not alter the specimen configuration, transfer matrix, trace, loss budget or saved simulation data.
 
+### Manufacturing animation
+
+Each chapter lasts four seconds at normal playback speed. The timeline in `web/process-model.js` interpolates display geometry between poses. Pausing, changing speed and rotating the camera leave the optical simulation unchanged.
+
+For side polishing, r₁ and r₂ are longitudinal support radii in mm. The cut depths are independent inputs in µm. At each pose the model clips the bent cladding at the current removal depth and uses the circular chord formula above for the face length. It rotates the second fiber to the selected angle (90° gives a +), then brings the two faces to their configured gap plus film thickness. The final camera looks down on the crossing.
+
+For fusion the grips move symmetrically. The heater color indicates a stage in the animation. The specified joining length, lobe diameter and pitch describe the target waist. The display compresses axial distances, enlarges fine features and exaggerates taper thickness using square-root scaling. It preserves the target pitch-to-diameter ratio at the waist. Temperature, glass flow, tension, material removal rates and actual process times are outside the model. The illustrated tools and motion cannot serve as machine settings or a manufacturing specification.
+
 ## Verification
 
 See `tests/test_engine.py` and `tests/test_studies.py`. The ideal κL = π/4, lossless A launch gives 0.5 mW per output for 1 mW launched, 3.0103 dB IL and 0 dB excess loss. Opposite quadrature phases on balanced inputs route light to opposite ports. Tests also cover detuning, custom envelopes, invalid geometry, grid refinement, fixed random seeds, gain rejection and held-out interpolation. At 1550 nm, 20 µm lobe diameter, 16 µm pitch, nglass = 1.444 and air, the numerical κ is approximately 0.765 rad/mm on the 20-cell grid and 0.767 rad/mm at higher resolution. Compare output powers as well as κ because small phase errors accumulate with length. This single mesh check does not establish general convergence, domain independence or agreement with hardware. No experimental error bars are available.

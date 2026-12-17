@@ -26,6 +26,8 @@ The service binds only to loopback. No cloud account, Node build, external fonts
 
 Use the wheel in full screen, pinch on a touch screen, or press the + and − controls to change magnification. Drag to pan. Reset view recenters the current diagram. **Overview** returns to the whole coupler. **Exit** or Esc leaves full screen. Browsers without native full screen use the available viewport.
 
+**Watch manufacturing.** Select the fabrication method and open **Manufacturing 3D** above the diagram. Each method has six steps. Pause and choose any step to hold a representative pose, or drag the timeline to a precise position. Drag the model to rotate it. Use **Full screen** and the zoom buttons to inspect a cut or the hot zone. **Finished joint** opens the corresponding 3D optical simulation. The sequence uses illustrative motion and compressed dimensions. It cannot determine furnace settings or predict the final geometry from a fabrication recipe.
+
 **Rotate the joint.** In **Zoom to joint**, choose **3D joint**. Alternatively, zoom from the **3D** overview. Drag to rotate, Shift + drag to pan and select **End view** to look along fiber 1. Pause and scrub to compare a single position in 2D and 3D. The controls switch the cladding, core paths and light transfer on or off. Use **Spread apart** to see the opposed surfaces. It separates the drawing only. All readings still describe the assembled device.
 
 In the fused view the moving arrows show local power exchange. The core paths are illustrative because the waist solver treats the glass as homogeneous. In the polished view a moving indicator connects the incoming and receiving arms at the crossing. Its direction uses the measured or specified net fraction. The schematic does not resolve the electric field or the exact route of light through the contact.
@@ -74,4 +76,4 @@ The server exposes GET `/schema`, JSON POST `/simulate`, `/study` and `/measure`
 
 The browser test starts a temporary server and uses synthetic data in a fresh browser profile. The tests do not require laboratory records. Recheck scientific limits and repeat held-out validation after changing any physics module.
 
-For an additional check of the 3D geometry and arrow calculations, run `node --test tests/joint-mesh.test.mjs` with Node 24. The application itself does not need Node.
+For an additional check of the 3D geometry, manufacturing stages and arrow calculations, run `node --test tests/*.test.mjs` with Node 24. The application itself does not need Node.

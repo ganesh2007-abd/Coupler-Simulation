@@ -117,6 +117,17 @@ function polisher(ctx,p,f,m){
   ctx.restore()
 }
 
+function alignment(ctx,p,m){
+  const [a,b]=m.fibers
+  const from=p([0,0,a.plane]),to=p([0,0,b.plane])
+  ctx.save()
+  ctx.globalAlpha=1-m.join
+  ctx.setLineDash([5,5])
+  line(ctx,[from,to],'#99f9dc',2)
+  for(const point of [from,to])dot(ctx,point,4,'#94ffe0')
+  ctx.restore()
+}
+
 function label(ctx,anchor,x,y,color,title,right){
   const w=ctx.measureText(title).width+18
   const left=right?x-w:x,edge=right?left:left+w
@@ -136,8 +147,13 @@ export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy}){
   if(!w||!h)return
   const fusion=c.method==='fusion'
   const scale=Math.min(w/1000,h/285)
-  const turn=fusion?0:m.rotate,top=fusion?0:m.join
-  const rotate=camera(yaw+(fusion?.19:-.12*(1-turn)),tilt+(fusion?.32:.34+.32*turn+.83*top))
+  // Show the space between the faces through contact, then look down
+  // their common normal so the selected crossing angle is unambiguous.
+  const u=Math.max(0,Math.min(1,(m.t-4.68)/.74))
+  const top=u*u*(3-2*u)
+  const azimuth=fusion ? .19 : (-.12-.47*m.rotate)*(1-top)
+  const elevation=fusion ? .32 : .34+(Math.PI/2-.34)*top
+  const rotate=camera(yaw+azimuth,tilt+elevation)
   const rows=m.fibers.map(f=>f.shell.map(row=>row.map(rotate)))
   // Keep a fixed field of view throughout the pull. Fit the moving curved
   // blocks separately so the approach and final crossing stay in frame.
@@ -169,13 +185,25 @@ export function drawProcess(canvas,c,m,colors,{yaw,tilt,zoom,dx,dy}){
   const order=m.fibers.map((f,i)=>({f,i,z:p(f.section(.5).center)[2]}))
   order.sort((a,b)=>a.z-b.z)
   for(const {f,i} of order){
-    surface(ctx,rows[i].map(row=>row.map(screen)),colors[i],false,f.removed>0)
+    const glass=rows[i].map(row=>row.map(screen))
+    surface(ctx,glass,colors[i],false,f.removed>0)
+    if(fusion&&i===0&&m.fuse>0){
+      // Open rings have distinct chord endpoints. Closed rings are outside the seam.
+      const contact=glass.filter(row=>Math.hypot(...row[0].map((v,j)=>v-row.at(-1)[j]))>1e-6)
+      if(contact.length>1){
+        const seam=contact.map(row=>row[0]).concat(contact.map(row=>row.at(-1)).reverse())
+        line(ctx,seam,'#c1f5fa61',1,'#81e9f74d')
+      }
+    }
     surface(ctx,f.rod.map(row=>row.map(p)),colors[i],true,false)
   }
   if(fusion){
     heater(ctx,p,m,true,fit)
     clamps(ctx,p,m,true,fit)
-  }else for(const f of m.fibers)polisher(ctx,p,f,m)
+  }else{
+    for(const f of m.fibers)polisher(ctx,p,f,m)
+    if(m.step===4)alignment(ctx,p,m)
+  }
   ctx.restore()
   if(zoom>1.6)return
   ctx.font=`600 ${w<530?11:13}px system-ui`

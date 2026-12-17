@@ -182,6 +182,7 @@ export function wireGeometry(c,r,restart){
     const building=view==='Manufacturing'
     panel.classList.toggle('process-view',building)
     $('#manufacture').innerHTML=building?icon('sim',16)+'Back to light':icon('geo',16)+'Manufacturing 3D'
+    $('#manufacture').title=building?'Back to light':'Watch manufacturing in 3D'
     svg.setAttribute('aria-label',building?'Manufacturing model. Drag to rotate.':'Coupler schematic')
     $('#jointData').hidden=!detail
     $('#layers').hidden=!solid
@@ -223,6 +224,7 @@ export function wireGeometry(c,r,restart){
     if(view==='Manufacturing')view=returnView
     else{ returnView=view;view='Manufacturing' }
     reset()
+    if(view==='Manufacturing')panel.scrollIntoView({block:'nearest'})
   }
   $('#inspectAssembly').onclick=()=>{view='Joint3D';reset()}
   svg.ondblclick=()=>view==='Manufacturing'?reset():focus.click()

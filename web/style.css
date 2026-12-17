@@ -372,8 +372,12 @@ body:has(#geometry.expanded){overflow:hidden}
  #stepNumber{text-align:center}
 }
 @container (max-width:430px){
- #geometry:not(.process-view) #manufacture{font-size:0;gap:0}
+ #geometry:not(.process-view) #manufacture svg{display:none}
  #geometry #chapters button{font-size:10px}
+}
+@container (max-width:345px){
+ #geometry:not(.process-view) #manufacture{font-size:0;gap:0}
+ #geometry:not(.process-view) #manufacture svg{display:block}
 }
 @media(max-height:480px){
  .expanded #processInfo{margin-top:3px}
