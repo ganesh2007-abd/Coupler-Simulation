@@ -48,18 +48,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send(path.read_bytes(), mime[path.suffix])
 
     def do_POST(self):
-        if not self.allowed() or self.path not in API or self.headers.get_content_type()!="application/json":
+        stream = self.path == "/study-stream"
+        if not self.allowed() or (not stream and self.path not in API) or self.headers.get_content_type()!="application/json":
             return self.send_error(403)
+        started = False
+        def line(obj):
+            self.wfile.write((json.dumps(obj,allow_nan=False)+"\n").encode())
+            self.wfile.flush()
+
         try:
             size = int(self.headers["Content-Length"])
             if not 1 <= size <= 512000:
                 raise ValueError("Request size outside limits.")
             data = json.loads(self.rfile.read(size))
             with LIMIT:
+                if stream:
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/x-ndjson")
+                    self.send_header("Cache-Control","no-store")
+                    self.end_headers()
+                    started = True
+                    result = study(**data,progress=lambda n,total:line(dict(done=n,total=total)))
+                    line(dict(result=result))
+                    return
                 result = API[self.path](**data)
             self.send(result)
+        except ConnectionError:
+            # Disconnecting the client interrupts the next progress write.
+            return
         except (ValueError, ArithmeticError, KeyError, TypeError, RuntimeError, OverflowError) as error:
-            self.send({"error":str(error)},status=400)
+            if started:
+                line({"error":str(error)})
+            else:
+                self.send({"error":str(error)},status=400)
 
 
 if __name__ == "__main__":

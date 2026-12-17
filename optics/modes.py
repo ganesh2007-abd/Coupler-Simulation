@@ -8,6 +8,13 @@ from scipy.optimize import brentq
 from scipy.sparse.linalg import eigsh
 
 
+def silica(wavelength):
+    """Malitson (1965), fused silica at 20 °C. Input in nm."""
+    x = (wavelength/1000)**2
+    return sqrt(1 + sum(b*x/(x-a*a) for b,a in (
+        (.6961663,.0684043), (.4079426,.1162414), (.8974794,9.896161))))
+
+
 @lru_cache(maxsize=2048)
 def lead(core, n, clad, wavelength):
     k = 2000*pi/wavelength

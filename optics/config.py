@@ -7,6 +7,7 @@ CHOICES = {
     "solver": ["Waist modes", "Specified κ"],
     "profile": ["Uniform", "Linear shoulders", "Cosine shoulders", "Custom"],
     "grid": [20, 32, 48],
+    "dispersion": ["Fixed", "Silica shift"],
 }
 
 # Default, minimum, maximum, unit
@@ -44,7 +45,7 @@ CURVE_AXES = ("r1","r2","depth1","depth2","angle","gap","offset","film","roughne
 
 
 def reference(c, axis):
-    keys = set(CURVE_AXES) | {"medium","adhesive","material","temperature","polarization"}
+    keys = set(CURVE_AXES) | {"medium","adhesive","material","temperature","polarization","dispersion"}
     keys.update(k+i for k in ("core","clad","ncore","nclad") for i in "12")
     return {key:c[key] for key in sorted(keys-{axis})}
 

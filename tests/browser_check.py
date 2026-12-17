@@ -19,6 +19,14 @@ def check(page):
         assert page.is_visible("#drawing")
 
     ready()
+    page.select_option('[data-unit="power1"]',"dBm")
+    assert page.input_value('[name="power1"]') == "0"
+    page.fill('[name="power1"]',"10")
+    click("#run")
+    ready()
+    assert "10.000 mW" in page.inner_text("#geometry")
+    click("#reset")
+    ready()
     for view in ["Side","Section","3D","Top"]:
         click(f'[data-view="{view}"]')
     click('[data-value="2×2"]')

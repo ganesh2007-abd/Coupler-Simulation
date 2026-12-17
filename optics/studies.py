@@ -18,7 +18,7 @@ def axes(c):
     return ["join", *mode, "detune"] + common
 
 
-def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=None):
+def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=None, *, progress=None):
     c = config(params)
     if (not isinstance(count,int) or count < 2 or len(variables) not in (1,2)
             or (count if seed is not None else count**len(variables)) > 400):
@@ -36,7 +36,9 @@ def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=
     else:
         values = np.array(vectors).T
     rows, errors, notices = [], set(), set()
-    for point in values:
+    for index,point in enumerate(values):
+        if progress:
+            progress(index,len(values))
         edits = dict(zip(variables, point.tolist()))
         try:
             result = simulate(c | edits, trace=False)

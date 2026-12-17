@@ -56,6 +56,8 @@ input,select,textarea{padding:8px 10px}
 .number input{outline:0;border:none;background:none;appearance:textfield}
 input::-webkit-inner-spin-button{appearance:none}
 .field select{font-size:13px;padding:8px 5px}
+.number:has(select){padding-right:2px}
+.number select{width:auto;max-width:60px;min-width:49px;padding:6px 0;color:var(--sub);background:transparent;font-size:12px;border:none;outline:0}
 .runbox{padding:16px 22px 19px;border-top:1px solid var(--line);box-shadow:0 -4px 12px #263e5b05}
 .primary{background:var(--blue);color:white;border-color:var(--blue);font-weight:600;box-shadow:0 2px 4px #1256ca24;padding:10px 18px}
 .primary:hover{background:#0b4cd0}

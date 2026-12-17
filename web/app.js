@@ -9,6 +9,23 @@ const pages=['Simulator','Design studies','Lab validation','Saved runs']
 const titles=['Simulation workspace',...pages.slice(1)]
 const tips={pitch:'Center-to-center spacing of the two glass lobes at the waist',waist:'Diameter of each reduced glass lobe',join:'Total optically active joining distance, including shoulders',cross:'Power transferred to the other channel at the joint, before output leads',phase:'B relative to A at the start of the joint',reflection:'Measured or assumed fraction leaving the forward pair',detune:'Specified differential propagation constant in the interaction region',medium:'Index of the surrounding medium',grid:'Transverse finite-difference grid resolution',profile:'Axial envelope of the coupling coefficient',r1:'Longitudinal curvature radius of fiber 1 on its block',r2:'Longitudinal curvature radius of fiber 2 on its block'}
 const names={fusion:'Fused taper',polish:'Side-polished'}
+const lengths={'nm':1e-9,'µm':1e-6,mm:.001,cm:.01,m:1,km:1000}
+const displayUnits={}
+function converted(k,x,inverse=false){
+  const base=schema.fields[k][3],unit=displayUnits[k]||base
+  if(x==null||base===unit)return x
+  if(unit==='dBm')return inverse?10**(x/10):10*Math.log10(x)
+  const factor=unit==='W'?.001:lengths[base]/lengths[unit]
+  return Number((inverse?x/factor:x*factor).toPrecision(13))
+}
+function numeric(k,values,v){
+  const [,min,max,unit]=values
+  const options=unit==='mW'?['mW','W','dBm']:lengths[unit]?Object.keys(lengths):null
+  if(v===0&&displayUnits[k]==='dBm')delete displayUnits[k]
+  const suffix=options?`<select data-unit="${k}" aria-label="${labels[k]} unit">${options.map(u=>`<option ${(displayUnits[k]||unit)===u?'selected':''}>${u}</option>`).join('')}</select>`:`<span>${unit}</span>`
+  const low=displayUnits[k]==='dBm'?-300:converted(k,min)
+  return `<div class="number"><input name="${k}" type="number" step="any" required min="${low}" max="${converted(k,max)}" value="${converted(k,v)??''}">${suffix}</div>`
+}
 const button=(key,label)=>icon(key)+label
 for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',export:'export',run:'play',parameters:'controls'})){
   const el=$('#'+key)
@@ -20,7 +37,7 @@ $('#close').onclick=()=>$('dialog').close()
 function field(k){
   const data=schema.fields[k],opts=schema.choices[k],v=draft[k]
   const control=opts?`<select name="${k}">${opts.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`:
-    data?`<div class="number"><input name="${k}" type="number" step="any" required min="${data[1]}" max="${data[2]}" value="${v}"><span>${data[3]}</span></div>`:
+    data?numeric(k,data,v):
     `<input type="text" name="${k}" maxlength="4000" value="${esc(v)}">`
   return `<label class="field" title="${esc(tips[k]||labels[k])}"><span>${labels[k]}</span>${control}</label>`
 }
@@ -41,15 +58,20 @@ function controls(){
     (f?section('Fusion geometry','fusion',fields('join waist pitch')+field('profile')+
       (c.profile==='Custom'?field('custom'):c.profile!=='Uniform'?field('transition'):'')):
       section('Polished joint','polish',(c.curve?hint('Measured curve · '+labels[c.curve.axis]+' from '+c.curve.points[0][0]+' to '+c.curve.points.at(-1)[0]+'. Replaces cross transfer and other joint loss.')+'<button type="button" id="clearcurve">Clear response curve</button>':hint('Set transfer from measurements. The 10% default is illustrative. Radii describe curved polishing blocks.')+field('cross'))+fields('r1 r2 depth1 depth2 angle offset gap film')))+
-    section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 ncore1 ncore2 nclad1 nclad2')+hint('Step-index leads. Specify diameters in µm and indices at the selected wavelength.'))+
+    section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 dispersion ncore1 ncore2 nclad1 nclad2')+hint(c.dispersion==='Fixed'?'Step-index leads. Indices remain fixed in wavelength sweeps.':'Enter both indices at 1550 nm. Applies the change in fused silica index at 20 °C to both.'))+
     section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
     (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
     section('Process record','file',hint('For your lab record only. These fields do not change optical predictions. Zero means unspecified for process settings.')+
       fields('material polarization temperature '+(f?'furnace zone duration speed pull cooling':'roughness adhesive medium')+' notes'))
   if($('#clearcurve'))$('#clearcurve').onclick=()=>{draft.curve=null;controls();run()}
+  all('[data-unit]').forEach(el=>el.onchange=()=>{
+    displayUnits[el.dataset.unit]=el.value
+    controls()
+  })
   all('details').forEach(el=>el.ontoggle=()=>{const n=el.querySelector('summary').textContent;if(el.open)opened.add(n);else opened.delete(n)})
   all('[data-key]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.key
+    if(k==='wave')delete displayUnits.wave
     draft[k]=k==='wave'?+b.dataset.value:b.dataset.value
     controls();run()
   })
@@ -69,12 +91,14 @@ function changed(){
 }
 $('#controls').oninput=e=>{
   const el=e.target,k=el.name
-  draft[k]=schema.fields[k]||k==='grid'?el.value===''?null:Number(el.value):el.value
+  if(!k)return
+  draft[k]=schema.fields[k]?el.value===''?null:converted(k,Number(el.value),true):k==='grid'?Number(el.value):el.value
+  if(k==='wave')all('[data-key="wave"]').forEach(b=>b.classList.toggle('active',draft.wave===+b.dataset.value))
   changed()
   if(el.tagName==='SELECT'){controls();run()}
 }
 $('#controls').onsubmit=e=>{e.preventDefault();run()}
-$('#reset').onclick=()=>{draft={...defaults};controls();run()}
+$('#reset').onclick=()=>{for(let k in displayUnits)delete displayUnits[k];draft={...defaults};controls();run()}
 async function run(){
   changed()
   let current=seq

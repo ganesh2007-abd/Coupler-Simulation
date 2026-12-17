@@ -8,6 +8,10 @@ function buttons(label){
 function connect(fn){
   const form=$('#workflow')
   let controller
+  const watch=new MutationObserver(()=>{
+    if(!form.isConnected){controller?.abort();watch.disconnect()}
+  })
+  watch.observe($('#view'),{childList:true})
   form.oninput=()=>{controller?.abort();$('#analysis').innerHTML='';$('#error').textContent=''}
   $('#cancel').onclick=()=>controller?.abort()
   form.onsubmit=async e=>{
@@ -20,6 +24,24 @@ function connect(fn){
     try{await fn(Object.fromEntries(new FormData(form)),controller.signal,progress)}
     catch(e){err.textContent=e.name==='AbortError'?'Cancelled.':e.message}
     finally{btn.disabled=false;cancel.hidden=true;progress.textContent=''}
+  }
+}
+async function runStudy(data,signal,progress){
+  const response=await fetch('/study-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal})
+  if(!response.ok)throw Error((await response.json()).error)
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer=''
+  while(true){
+    const {value,done}=await reader.read()
+    if(done)throw Error('The study was interrupted. Check the local server.')
+    const lines=(buffer+value).split('\n')
+    buffer=lines.pop()
+    for(const line of lines){
+      const event=JSON.parse(line)
+      if(event.error)throw Error(event.error)
+      if(event.result)return event.result
+      progress.textContent=event.done+' / '+event.total+' evaluated'
+    }
   }
 }
 const facts=rows=>`<div class="facts">${rows.map(([n,v])=>`<div>${n}<b>${v}</b></div>`).join('')}</div>`
@@ -69,7 +91,7 @@ function study(last,apply,schema){
     const variables={[d.x]:[+d.x1,+d.x2]}
     if(d.y)variables[d.y]=[+d.y1,+d.y2]
     const settings={variables,count:+d.count,target:+d.target,tolerance:+d.tolerance,max_loss:+d.max_loss,seed:d.seed===undefined?null:+d.seed}
-    const res=await api('study',{params:c,...settings},signal)
+    const res=await runStudy({params:c,...settings},signal,$('#progress'))
     if(!$('#analysis')||!$('#workflow [name=x]'))return
     const uniform=settings.seed!==null
     $('#analysis').innerHTML=facts([[uniform?'Estimated yield':'Within limits',num(100*res.passed/res.samples,2)+'%'],['Mean split ± SD',num(res.mean,2)+' ± '+num(res.sd,2)+'%'],['Central 95% of splits',res.interval.map(v=>num(v,2)).join(' – ')+'%'],['Invalid samples',res.invalid+' / '+res.samples]])+

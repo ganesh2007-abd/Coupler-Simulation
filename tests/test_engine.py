@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from optics.engine import simulate, mw
-from optics.modes import supermodes
+from optics.modes import supermodes, silica
 
 IDEAL = dict(solver="Specified κ", kappa=np.pi/4, join=1, radiation=0,
              connector1=0, connector2=0, atten1=0, atten2=0)
@@ -13,6 +13,12 @@ def test_balanced():
     np.testing.assert_allclose(r["insertion"], [3.01029995664]*2)
     assert abs(r["excess"]) < 1e-10
     assert mw(0,"dBm") == mw(.001,"W") == mw(1,"mW")
+
+
+def test_silica_reference():
+    assert silica(1550) == pytest.approx(1.444024,abs=1e-6)
+    assert simulate(IDEAL | dict(dispersion="Silica shift"))["indices"] == simulate(IDEAL)["indices"]
+    assert simulate(IDEAL | dict(dispersion="Silica shift",wave=1310))["indices"][0][1] > 1.444
 
 
 @pytest.mark.parametrize("change", [dict(join=0), dict(kappa=0)])

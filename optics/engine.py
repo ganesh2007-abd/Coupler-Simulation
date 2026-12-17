@@ -6,7 +6,7 @@ import numpy as np
 from . import VERSION
 from .config import config
 from .geometry import polished
-from .modes import lead, supermodes
+from .modes import lead, supermodes, silica
 
 
 def loss(ratio):
@@ -53,6 +53,16 @@ def simulate(params=None, *, trace=True, steps=240):
     if not isinstance(steps, int) or not 1 <= steps <= 10000:
         raise ValueError("Use 1–10000 steps.")
     warnings = []
+    if c["dispersion"] == "Silica shift":
+        shift = silica(c["wave"])-silica(1550)
+        for i in "12":
+            c["ncore"+i] += shift
+            c["nclad"+i] += shift
+            if c["nclad"+i] < 1:
+                raise ValueError("Invalid silica reference index.")
+        if c["method"]=="fusion" and c["solver"]=="Waist modes" and c["nclad1"] <= c["medium"]:
+            raise ValueError("Dispersed waist index must exceed the surrounding index.")
+        warnings.append("Both indices use the same 20 °C fused silica shift from 1550 nm. Dopant dispersion is omitted.")
     leads = [lead(c["core"+i], c["ncore"+i], c["nclad"+i], c["wave"]) for i in "12"]
     if any(l["v"] >= 2.4048255577 for l in leads):
         warnings.append("Higher lead modes are possible (V ≥ 2.405). Only the fundamental pair is represented.")
@@ -141,6 +151,7 @@ def simulate(params=None, *, trace=True, steps=240):
     if useful > total*(1+1e-10):
         raise ArithmeticError("Passivity check failed.")
     result = dict(version=VERSION, model=model, warnings=warnings, leads=leads, geometry=geometry,
+                  indices=[[c["ncore"+i],c["nclad"+i]] for i in "12"],
                   input=total, outputs=output.tolist(), efficiency=100*useful/total,
                   split=100*output[0]/useful if useful else None, excess=loss(useful/total),
                   insertion=[loss(x/total) for x in output] if np.count_nonzero(pin)==1 else None,
