@@ -141,6 +141,17 @@ def check(page):
     ready()
     # Manufacturing is independent of the optical playback. Exercise
     # the fused sequence in full screen, then change method in place.
+    def process_seek(pos):
+        loc("#processPosition").evaluate("""(el,p)=>{
+            el.value=p
+            el.dispatchEvent(new Event('input'))
+        }""",pos)
+
+    def check_finished_optics():
+        for i in range(2):
+            assert page.inner_text(f"#processOut{i+1}")==page.inner_text(f".port{i} strong").split()[0]
+        assert page.inner_text("#processLoss").split()[0]==page.inner_text(".metrics article:last-child strong").split()[0]
+
     click("#manufacture")
     page.wait_for_function("Number(document.querySelector('#processPosition').value)>15")
     click("#playProcess")
@@ -151,6 +162,9 @@ def check(page):
     click("#chapters button:nth-child(2)")
     build_bitmap = "()=>document.querySelector('#processCanvas').toDataURL()"
     heating = page.evaluate(build_bitmap)
+    initial_loss = page.inner_text("#processLoss")
+    initial_coupling = page.inner_text("#processCross")
+    assert page.is_visible("#processMeter")
     page.wait_for_timeout(120)
     assert heating == page.evaluate(build_bitmap)
     click("#nextStep")
@@ -159,6 +173,14 @@ def check(page):
     assert page.input_value("#processPosition")=="3550"
     stretching = page.evaluate(build_bitmap)
     assert stretching != heating
+    assert page.inner_text("#processCross")!=initial_coupling
+    assert page.inner_text("#processLoss")!=initial_loss
+    assert "Net" in page.inner_text("#exchangeLabel")
+    click("#processLight")
+    assert not page.is_visible("#processMeter")
+    click("#processLight")
+    assert page.input_value("#processPosition")=="3550"
+    assert page.is_visible("#processMeter")
     bounds=loc("#drawing").bounding_box()
     x,y=bounds["x"]+bounds["width"]/2,bounds["y"]+bounds["height"]/2
     page.mouse.move(x,y)
@@ -172,21 +194,26 @@ def check(page):
     assert page.input_value("#processPosition")=="3550"
     click("#fullscreen")
     page.wait_for_selector("#geometry.expanded",state="detached")
+    process_seek(6000)
+    check_finished_optics()
     click('[data-value="polish"]')
     ready()
     assert "Polish 1" in page.inner_text("#chapters")
-    def process_seek(pos):
-        loc("#processPosition").evaluate("""(el,p)=>{
-            el.value=p
-            el.dispatchEvent(new Event('input'))
-        }""",pos)
     process_seek(1450)
     assert "r₁" in page.inner_text("#processDimensions")
     polished = page.evaluate(build_bitmap)
     click("#nextStep")
     assert "r₂" in page.inner_text("#processDimensions")
     assert page.evaluate(build_bitmap) != polished
+    process_seek(4200)
+    assert page.inner_text("#processLoss")==initial_loss
+    assert page.inner_text("#processCross")=="0.0%"
+    process_seek(4700)
+    joining_loss = float(page.inner_text("#processLoss").split()[0])
+    assert float(initial_loss.split()[0])<joining_loss
     process_seek(6000)
+    assert joining_loss<float(page.inner_text("#processLoss").split()[0])
+    check_finished_optics()
     assert "90°" in page.inner_text("#processDimensions")
     assert page.is_disabled("#nextStep")
     click("#replayProcess")
@@ -299,6 +326,7 @@ def check(page):
     assert page.is_visible("#processBar")
     assert loc("#geometry").evaluate("p=>p.scrollWidth<=p.clientWidth")
     assert loc("#playProcess").get_attribute("aria-label")=="Play manufacturing"
+    assert page.is_visible("#processMeter")
     click("#manufacture")
     assert page.is_visible("#layers")
     assert not errors, errors
