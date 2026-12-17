@@ -1,0 +1,76 @@
+"""Loopback only. No permanent server-side storage or upload endpoints."""
+import os
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+import json
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from optics import VERSION
+from optics.config import DEFAULTS, FIELDS, CHOICES
+from optics.engine import simulate
+from optics.studies import study, measurements
+
+ROOT = Path(__file__).parent
+API = {"/simulate": simulate, "/study": study, "/measure": measurements}
+LIMIT = threading.BoundedSemaphore(2)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def allowed(self):
+        port = self.server.server_port
+        host = self.headers.get("Host")
+        return (host in (f"localhost:{port}", f"127.0.0.1:{port}")
+                and self.headers.get("Origin", "http://"+host) == "http://"+host)
+
+    def send(self, body, mime="application/json", status=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body,allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime+"; charset=utf-8")
+        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.send_error(403)
+        if self.path == "/schema":
+            return self.send(dict(defaults=DEFAULTS,fields=FIELDS,choices=CHOICES,version=VERSION))
+        name = "index.html" if self.path == "/" else self.path[1:]
+        path = ROOT/"web"/name
+        mime = {".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml"}
+        if name != path.name or path.suffix not in mime or not path.is_file():
+            return self.send_error(404)
+        self.send(path.read_bytes(), mime[path.suffix])
+
+    def do_POST(self):
+        if not self.allowed() or self.path not in API or self.headers.get_content_type()!="application/json":
+            return self.send_error(403)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 1 <= size <= 512000:
+                raise ValueError("Request size outside limits.")
+            data = json.loads(self.rfile.read(size))
+            with LIMIT:
+                result = API[self.path](**data)
+            self.send(result)
+        except (ValueError, ArithmeticError, KeyError, TypeError, RuntimeError, OverflowError) as error:
+            self.send({"error":str(error)},status=400)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--no-browser",action="store_true")
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1",args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print("Coupler Studio",url,flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        server.serve_forever()

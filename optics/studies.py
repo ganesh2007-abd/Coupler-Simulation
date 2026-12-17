@@ -1,0 +1,125 @@
+"""Bounded grid exploration, repeatable tolerance studies and meter comparison."""
+import csv
+import io
+import math
+import numpy as np
+
+from .config import FIELDS, config
+from .engine import loss, simulate
+
+
+def axes(c):
+    common = ["length1","length2","radiation","bend1","connector2","other"]
+    if c["method"] == "polish":
+        return ["r1","r2","angle","depth1","depth2","gap","offset","cross"] + common
+    mode = ["wave","pitch","waist","medium"] if c["solver"] == "Waist modes" else ["kappa"]
+    return ["join", *mode, "detune"] + common
+
+
+def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=None):
+    c = config(params)
+    if (not isinstance(count,int) or count < 2 or len(variables) not in (1,2)
+            or (count if seed is not None else count**len(variables)) > 400):
+        raise ValueError("Choose 2–400 total samples across one or two variables.")
+    if not 0 <= target <= 100 or not 0 <= tolerance <= 100 or not 0 <= max_loss <= 100:
+        raise ValueError("Check target, tolerance and loss limits.")
+    rng = np.random.default_rng(seed)
+    vectors = []
+    for key, (lo,hi) in variables.items():
+        if key not in axes(c) or not FIELDS[key][1] <= lo < hi <= FIELDS[key][2]:
+            raise ValueError(f"Check bounds for {key}.")
+        vectors.append(np.linspace(lo, hi, count) if seed is None else rng.uniform(lo,hi,count))
+    if seed is None:
+        values = np.stack(np.meshgrid(*vectors), axis=-1).reshape(-1,len(vectors))
+    else:
+        values = np.array(vectors).T
+    rows, errors, notices = [], set(), set()
+    for point in values:
+        edits = dict(zip(variables, point.tolist()))
+        try:
+            result = simulate(c | edits, trace=False)
+            notices.update(result["warnings"])
+            if result["split"] is None:
+                raise ValueError("No useful output.")
+        except ValueError as err:
+            errors.add(str(err))
+            continue
+        delta = abs(result["split"]-target)
+        ok = result["excess"] <= max_loss and delta <= tolerance
+        rows.append(dict(**edits, split=result["split"], excess=result["excess"],
+                         out1=result["outputs"][0], out2=result["outputs"][1],
+                         area=result["geometry"].get("area"), error=delta, accepted=bool(ok)))
+    if not rows:
+        raise ValueError("No valid samples. " + " ".join(sorted(errors)))
+    splits = [row["split"] for row in rows]
+    eligible = [row for row in rows if row["excess"] <= max_loss]
+    best = sorted(eligible, key=lambda row: (row["error"],row["excess"]))[:5]
+    return dict(rows=rows, best=best, samples=len(values), invalid=len(values)-len(rows),
+                warnings=sorted(errors | notices), mean=np.mean(splits), sd=np.std(splits),
+                interval=np.percentile(splits,[2.5,97.5]).tolist(),
+                passed=sum(row["accepted"] for row in rows), seed=seed)
+
+
+def measurements(params, data):
+    """One active input, fixed device conditions except optional fusion wavelength."""
+    c = config(params)
+    if c["launch"] != "A":
+        raise ValueError("Use input A only for meter comparison.")
+    reader = csv.DictReader(io.StringIO(data.strip().lstrip("\ufeff")))
+    required = "id,set,wave_nm,input_mw,out1_mw,out2_mw".split(",")
+    if not reader.fieldnames or not set(required).issubset(reader.fieldnames):
+        raise ValueError("Required CSV header: " + ",".join(required))
+    meters, calibration, ids = [], [], set()
+    for row in reader:
+        if len(meters) >= 200:
+            raise ValueError("Use at most 200 readings.")
+        name, group = row["id"], row["set"]
+        if not name or name in ids or group not in ("validation","calibration"):
+            raise ValueError("Provide unique IDs and set = calibration or validation.")
+        ids.add(name)
+        wave, power, a, b = [float(row[k]) for k in required[2:]]
+        if not all(math.isfinite(v) for v in (a,b,power,wave)) or min(a,b)<0 or not 0 < a+b <= power:
+            raise ValueError(f"Check meter readings for {name}. Require 0 < total output ≤ launch.")
+        fixed = c["method"]=="polish" or c["solver"]=="Specified κ"
+        if fixed and wave != c["wave"]:
+            raise ValueError("Use one matching wavelength for fixed transfer coefficients.")
+        setup = c | dict(wave=wave,power1=power)
+        meters.append((name, group, setup, a,b))
+        if group == "calibration":
+            if wave != c["wave"]:
+                raise ValueError("Calibration rows must match the configured wavelength.")
+            base = setup | dict(other=0)
+            if c["method"]=="polish":
+                # Undo port-dependent gains before estimating the symmetric ratio.
+                u = a/simulate(base | dict(cross=0),trace=False)["outputs"][0]
+                v = b/simulate(base | dict(cross=100),trace=False)["outputs"][1]
+                calibration.append([u+v,v])
+            else:
+                predicted = sum(simulate(base,trace=False)["outputs"])
+                calibration.append([(a+b)/predicted,0])
+    if not meters:
+        raise ValueError("Enter readings below the header.")
+    fit = {}
+    if calibration:
+        transmission, coupled = np.mean(calibration,axis=0)
+        if not 1e-10 <= transmission <= 1+1e-9:
+            raise ValueError("Calibration requires gain or >100 dB loss. Check reference planes and fixed losses.")
+        fit["other"] = max(0,loss(transmission))
+        if c["method"] == "polish":
+            fit["cross"] = float(min(100.,100*coupled/transmission))
+    rows, errors, warnings = [], [], set()
+    for name, group, setup, a,b in meters:
+        sim = simulate(setup | fit,trace=False)
+        warnings.update(sim["warnings"])
+        x,y = sim["outputs"]
+        if group == "validation":
+            errors.extend([x-a,y-b])
+        rows.append(dict(id=name,set=group,wave_nm=setup["wave"], input_mw=setup["power1"],
+                         out1_mw=a,out2_mw=b, predicted1=x,predicted2=y,
+                         absolute1=abs(x-a),absolute2=abs(y-b),
+                         percent1=100*abs(x-a)/a if a else None, percent2=100*abs(y-b)/b if b else None,
+                         split=100*a/(a+b),il1=loss(a/setup["power1"]),il2=loss(b/setup["power1"]),
+                         excess=loss((a+b)/setup["power1"])))
+    return dict(rows=rows, fit=fit, warnings=sorted(warnings), valid=len(errors)//2,
+                mae=np.mean(np.abs(errors)) if errors else None,
+                rmse=np.sqrt(np.mean(np.square(errors))) if errors else None)
