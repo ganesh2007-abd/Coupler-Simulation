@@ -81,9 +81,11 @@ h1{font-size:clamp(21px,1.65vw,28px);font-weight:650;letter-spacing:-.65px;margi
 .views,.zoom{display:flex;border:1px solid #ffffff25;background:#ffffff08;border-radius:7px;padding:3px;gap:2px}
 #geometry button{color:#bacade;border:none;background:transparent;font-weight:500;padding:6px 13px;font-size:12px;border-radius:5px}
 #geometry button.active,#geometry button:hover{background:#354e6d;color:white}
-#drawing{display:block;height:clamp(220px,18.7vw,335px);width:100%;margin:28px auto 20px;touch-action:none;cursor:grab}
+.stage{position:relative;margin:28px auto 20px}
+#drawing{display:block;height:clamp(220px,18.7vw,335px);width:100%;touch-action:none;cursor:grab}
+#light{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #drawing:active{cursor:grabbing}
-.caption,.zoom{position:absolute;bottom:15px}
+.caption,.zoom{position:absolute;bottom:calc(15px + var(--transport-height))}
 .caption{color:#96abc4;gap:7px;left:21px;font-size:12px}
 .zoom{right:17px}
 #geometry .zoom button{padding:4px 7px}
@@ -175,3 +177,59 @@ dialog::backdrop{background:#12263d66}
 #error{color:#b13323}
 #progress{color:var(--sub)}
 @media(max-width:660px){.inputs .inputs{flex-basis:100%}.inputs input,.inputs select{max-width:100%}.legend{flex-wrap:wrap}}
+
+/* Light transport and regional loss readout */
+#geometry{--transport-height:63px;container-type:inline-size}
+#geometry .geohead{justify-content:start}
+#geometry .views{margin-left:auto}
+#geometry #markers{border:1px solid #ffffff28;gap:6px;padding:6px 9px;margin-left:7px}
+#markers[aria-pressed=true] svg{color:#ff9182}
+#geometry #markers[aria-pressed=false]{color:#94a7bc}
+#geometry.section-view{--transport-height:0px}
+.section-view :is(.transport,#markers,#light){display:none}
+.transport{height:var(--transport-height);padding:0 20px;display:flex;align-items:center;gap:11px;background:#071528a6;border-top:1px solid #92b8d329;color:#b1cae6}
+#geometry #toggleLight{background:#42d6ff;color:#092440;border-radius:50%;width:32px;height:32px;flex:none;padding:0;box-shadow:0 0 16px #28cbff33}
+#geometry #toggleLight:hover{background:#9feaff}
+#geometry #replay{padding:6px}
+#speed{padding:5px 3px;color:#deecff;background:#152b44;font-size:12px;border:1px solid #32465f}
+#position{appearance:none;flex:1;height:24px;cursor:pointer;padding:0;background:none;border:none;margin:0 9px}
+#position::-webkit-slider-runnable-track{height:4px;background:linear-gradient(to right,#4cdbff var(--travel),#344862 var(--travel));border-radius:2px}
+#position::-webkit-slider-thumb{appearance:none;background:#e9faff;border:2px solid #43d5ff;box-shadow:0 0 8px #00a8ff88;border-radius:50%;margin-top:-4px;width:12px;height:12px}
+#position::-moz-range-track{background:#344862}
+#position::-moz-range-progress{background:#4cdbff}
+.livePower,#geometry #largest{display:grid;gap:2px;text-align:left;justify-content:start;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.35}
+.livePower{min-width:135px}
+.livePower b,#largest b{color:#eff5ff;font-weight:600;font-size:13px}
+.livePower b span:first-child{color:#51d4ff}
+.livePower b span:last-child{color:#ffc260}
+#geometry #largest{border-left:1px solid #30445d;border-radius:0;min-width:198px;padding:1px 0 1px 18px}
+#largest span{color:#ffa397;display:flex;align-items:center;gap:5px}
+#largest.lossless span{color:#68e9ca}
+#geometry #largest:hover b{text-decoration:underline}
+#geometry .caption{bottom:calc(15px + var(--transport-height))}
+#geometry .zoom{bottom:calc(12px + var(--transport-height))}
+@container (max-width: 720px){
+ .transport{gap:5px;padding:0 12px}
+ #geometry #largest{padding-left:10px;min-width:158px}
+ #geometry #largest b,.livePower b{font-size:11px}
+ .livePower{min-width:110px}
+ #geometry .geohead{gap:5px}
+ #geometry #markers{margin-left:0}
+}
+@container (max-width: 570px){
+ #geometry .transport{height:94px;display:grid;grid-template-columns:32px 28px 54px 1fr;gap:2px 8px;padding:6px 12px}
+ #geometry:not(.section-view) :is(.caption,.zoom){bottom:104px}
+ .livePower{grid-row:2;grid-column:1/4}
+ #geometry #largest{grid-row:2;grid-column:4;min-width:0;white-space:normal}
+ #geometry #markers{font-size:0;gap:0;padding:5px}
+ #geometry .caption{max-width:55%;line-height:1.2}
+ #geometry .geohead h2{font-size:12px}
+ #geometry .geohead{left:9px;right:9px}
+ #geometry .views button{font-size:11px;padding:5px}
+ #geometry .stage{margin:38px auto 19px}
+ #geometry #drawing{margin:0;height:165px}
+}
+@media print{
+ #geometry .transport,#geometry #markers{display:none}
+ #geometry .caption{bottom:8px}
+}

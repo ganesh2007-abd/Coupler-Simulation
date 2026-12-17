@@ -1,13 +1,12 @@
 import {icon,$,all,num,fixed} from './shared.js'
-let view='Top', zoom=1, dx=0, dy=0, yaw=.36, tilt=.63
+import {transport,playback} from './playback.js'
+let view='Top', zoom=1, dx=0, dy=0, yaw=.16, tilt=.63
 const colors=['#31ccff','#ffb748']
 const path=(d,col,width=1,extra='')=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" ${extra}/>`
 const text=(x,y,t,col='#bfcee5',size=14,anchor='middle')=>`<text x="${x}" y="${y}" fill="${col}" font-size="${size}" text-anchor="${anchor}" font-weight="500">${t}</text>`
 const ellipse=(x,y,a,b,color,fill)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${fill}" stroke="${color}"/>`
 const defs=`<defs>
-<filter id="glow" x="-50%" y="-150%" width="200%" height="400%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"/></filter>
 <linearGradient id="housing" x2="0" y2="1"><stop stop-color="#acd3f9" stop-opacity=".85"/><stop offset=".21" stop-color="#739dc5" stop-opacity=".48"/><stop offset=".5" stop-color="#47739c" stop-opacity=".2"/><stop offset=".88" stop-color="#759dc8" stop-opacity=".5"/><stop offset="1" stop-color="#d4f0ff" stop-opacity=".8"/></linearGradient>
-<linearGradient id="neck"><stop stop-color="#31ccff" stop-opacity="0"/><stop offset=".5" stop-color="#80e3ff"/><stop offset="1" stop-color="#ffb748" stop-opacity="0"/></linearGradient>
 </defs>`
 function port(x,y,label,power,color){
   return `<g>${text(x,y-3,label,color,15)}${text(x,y+18,power==null?'Off':fixed(power,3)+' mW','#d4e2f4',13)}</g>`
@@ -17,7 +16,7 @@ function dimension(a,b,y,value){
 }
 function fused(c,r){
   const edge=80+Math.min(85,c.join*7)
-  let s=dimension(500-edge,500+edge,66,'Fusion length  ·  '+num(c.join)+' mm')
+  let s=dimension(500-edge,500+edge,65,'Fusion length  ·  '+num(c.join)+' mm')
   for(let sign of [-1,1]){
     const i=sign<0?0:1, color=colors[i], y=144+sign*64
     const half=Math.min(9,Math.max(2,c.pitch*.25))
@@ -31,18 +30,17 @@ function fused(c,r){
     for(let j of [-1,1])s+=path(curve(j*12,j*.85),'#bde5ff',2,'opacity=".42"')+path(curve(j*9,j*.68),color,4,'opacity=".17"')
     const active=i?c.ports==='2×2' && c.launch!=='A':c.launch!=='B'
     const left=active?color:'#7690ac'
-    s+=path(curve(0,0),color,9,'opacity=".6" filter="url(#glow)"')+path(curve(0,0),color,4)+path(curve(0,0),'#fff',1.3)
+    s+=path(curve(0,0),color,3,`class="guide" data-waist="${2*edge}" opacity=".32"`)
     for(let side of [-1,1]){
       const x=side<0?116:884, col=side<0?left:color
       s+=`<rect x="${side<0?x:x-22}" y="${y-16}" width="22" height="32" rx="3" fill="url(#housing)" stroke="#a7c4de"/>`
       s+=ellipse(x,y,5,16,'#a2c4e2','#1f3b58')+ellipse(x,y,3,8,col,col)
-      s+=ellipse(x,y,2,3,'white','white')
+      if(side<0?active&&c['power'+(i+1)]>0:r.outputs[i]>1e-14*r.input)s+=ellipse(x,y,2,3,'white','white')
     }
     s+=port(58,y,active?'Input '+(i?'B':'A'):i&&c.ports==='1×2'?'Terminated':'Input '+(i?'B':'A'),active?c['power'+(i+1)]:null,left)
     s+=port(943,y,'Output '+(i+1),r.outputs[i],color)
   }
-  return s+path(`M${500-edge} 144h${2*edge}`,'url(#neck)',13,'filter="url(#glow)"')+
-    path('M500 162v31','#97afce',1,'stroke-dasharray="4 3"')+text(500,215,`Waist Ø  ${num(c.waist)} µm`)
+  return s+path('M500 162v31','#97afce',1,'stroke-dasharray="4 3"')+text(500,215,`Waist Ø  ${num(c.waist)} µm`)
 }
 function section(c,r){
   const g=r.geometry
@@ -71,7 +69,7 @@ function projected(c,r){
     const v=x*Math.sin(a)+y*Math.cos(a)
     return [500+x*Math.cos(a)-y*Math.sin(a),144+v*Math.cos(b)-z*Math.sin(b),v*Math.sin(b)+z*Math.cos(b)]
   }
-  const segments=[], names=[]
+  const segments=[], names=[], guides=[],channels=[]
   for(let i of [0,1]){
     const sign=i?1:-1, angle=i?c.angle*Math.PI/180:0
     const point=t=>{
@@ -84,36 +82,49 @@ function projected(c,r){
       return project(t*f*Math.cos(angle),t*f*Math.sin(angle)+(i?Math.max(-52,Math.min(52,c.offset*.25)):0),
                      sign*(r.geometry.normal*.45+Math.min(66,t*t*1400/c['r'+(i+1)])))
     }
-    for(let j=-60;j<60;j++){
-      const p=point(j/60),q=point((j+1)/60)
-      segments.push({d:`M${p[0]} ${p[1]}L${q[0]} ${q[1]}`,i,depth:p[2],w:fusion?Math.min(24,10+Math.max(0,Math.abs(j)-16)):23})
+    channels.push(Array.from({length:121},(_,j)=>point((j-60)/60)))
+  }
+  // Reserve room for end labels when a rotated channel points vertically.
+  const extent=Math.max(...channels.flat().map(p=>Math.abs(p[1]-144)))
+  const fit=Math.min(1,88/extent)
+  for(const [i,channel] of channels.entries()){
+    const points=channel.map(([x,y])=>[500+(x-500)*fit,144+(y-144)*fit])
+    for(let j=0;j<120;j++){
+      const p=points[j],q=points[j+1]
+      segments.push({d:`M${p[0]} ${p[1]}L${q[0]} ${q[1]}`,i,depth:channel[j][2],w:fusion?Math.min(24,10+Math.max(0,Math.abs(j-60)-16)):23})
     }
+    guides.push(`<polyline class="guide" points="${points.join(' ')}" fill="none" stroke="none"/>`)
     for(let t of [-1,1]){
-      const [x,y]=point(t)
+      const [x,y]=points[t===1?120:0]
       names.push(text(x+(Math.abs(x-500)>120?Math.sign(x-500)*60:0),y+(Math.abs(x-500)>120?4:Math.sign(y-144)*28),t===1?'Out '+(i+1):i?c.ports==='1×2'?'Off':'In B':'In A',colors[i]))
     }
   }
   const ordered=segments.sort((p,q)=>p.depth-q.depth)
   let s=''
   for(const plane of [ordered.filter(p=>p.depth<0),ordered.filter(p=>p.depth>=0)])
-    for(const layer of [0,1,2,3])for(const p of plane)
-      s+=path(p.d,[colors[p.i],'#1b324c',colors[p.i],'white'][layer],[p.w,p.w-2,5,1][layer],'stroke-linecap="round"')
-  return s+names.join('')+text(175,252,fusion?`Join  ${c.join} mm`:`${c.angle}°  ·  r₁ / r₂  ${c.r1} / ${c.r2} mm`)
+    for(const layer of [0,1,2])for(const p of plane)
+      s+=path(p.d,[colors[p.i],'#1b324c',p.i?'#735a38':'#225574'][layer],[p.w,p.w-2,3][layer],'stroke-linecap="round"')
+  return s+guides.join('')+names.join('')+text(175,252,fusion?`Join  ${c.join} mm`:`${c.angle}°  ·  r₁ / r₂  ${c.r1} / ${c.r2} mm`)
 }
 export function geometry(){
-  return `<section id="geometry"><div class="geohead"><h2>${icon('geo',19)}Coupler geometry</h2><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div></div>
-  <svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
+  return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2><button id="markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div></div>
+  <div class="stage"><svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
+  <canvas id="light" aria-hidden="true"></canvas></div>
   <div class="caption">${icon('info',14)} <span id="caption"></span></div>
-  <div class="zoom"><button title="Zoom out">${icon('minus')}</button><button title="Zoom in">${icon('plus')}</button><button title="Reset view">${icon('fit')}</button></div></section>`
+  <div class="zoom"><button title="Zoom out">${icon('minus')}</button><button title="Zoom in">${icon('plus')}</button><button title="Reset view">${icon('fit')}</button></div>
+  ${transport()}</section>`
 }
-export function wireGeometry(c,r){
+export function wireGeometry(c,r,restart){
   const svg=$('#drawing')
+  if(restart){view='Top';zoom=1;dx=dy=0}
+  const player=playback(r,colors,restart)
   function draw(){
     all('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
-    $('#caption').textContent=view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':'Schematic · Not to scale'
+    $('#caption').textContent=view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':view==='Section'?'Cross section · Not to scale':'Slowed schematic · Losses by region'
     svg.innerHTML=defs+`<g transform="translate(${dx+500} ${dy+144}) scale(${zoom}) translate(-500 -144)">${view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
+    player.layout(view,zoom,dx,dy)
   }
-  function reset(){zoom=1;dx=dy=0;yaw=.36;tilt=.63;draw()}
+  function reset(){zoom=1;dx=dy=0;yaw=.16;tilt=.63;draw()}
   all('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;reset()})
   all('.zoom button').forEach((btn,i)=>btn.onclick=()=>{if(i===2)return reset();zoom=Math.max(.5,Math.min(4,zoom*(i?1.2:1/1.2)));draw()})
   svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId)}

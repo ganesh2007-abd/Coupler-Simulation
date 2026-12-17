@@ -97,9 +97,9 @@ $('#controls').oninput=e=>{
   changed()
   if(el.tagName==='SELECT'){controls();run()}
 }
-$('#controls').onsubmit=e=>{e.preventDefault();run()}
+$('#controls').onsubmit=e=>{e.preventDefault();run(true)}
 $('#reset').onclick=()=>{for(let k in displayUnits)delete displayUnits[k];draft={...defaults};controls();run()}
-async function run(){
+async function run(restart=false){
   changed()
   let current=seq
   status('Solving…')
@@ -111,7 +111,8 @@ async function run(){
     $('#save').disabled=$('#export').disabled=false
     $('#view').classList.remove('stale')
     $('#view').inert=false
-    show(0)
+    show(0,restart)
+    if(restart&&matchMedia('(max-width:800px)').matches)$('#geometry').scrollIntoView({block:'start'})
   }catch(e){
     if(current!==seq)return
     status('Check inputs')
@@ -124,7 +125,7 @@ async function apply(params){
   await api('simulate',{params:merged})
   draft=merged;controls();await run()
 }
-function show(i){
+function show(i,restart=false){
   if(!last||dirty){toast('Run the simulation with your changes first.');return}
   page=i
   $('#title').textContent=titles[i]
@@ -132,7 +133,7 @@ function show(i){
   all('nav button').forEach((n,j)=>n.classList.toggle('active',i===j))
   $('#view').innerHTML=''
   $('main').scrollTop=0
-  if(!i)render(last.params,last.result)
+  if(!i)render(last.params,last.result,restart)
   if(i===3)saved()
   if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
 }

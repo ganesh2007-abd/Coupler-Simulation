@@ -2,6 +2,7 @@
 from threading import Thread
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from time import monotonic
 from server import Handler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
@@ -19,6 +20,44 @@ def check(page):
         assert page.is_visible("#drawing")
 
     ready()
+    def seek(pos):
+        loc("#position").evaluate("""(el,p)=>{
+            el.value=p
+            el.dispatchEvent(new Event('input'))
+        }""",pos)
+
+    # Verify that frames actually change and pause leaves the canvas stable.
+    def wait_for_motion():
+        deadline = monotonic()+5
+        while int(page.input_value("#position")) <= 10:
+            assert monotonic()<deadline, "Light playback did not advance"
+            page.wait_for_timeout(40)
+    wait_for_motion()
+    bitmap = "()=>document.querySelector('#light').toDataURL()"
+    first = page.evaluate(bitmap)
+    page.wait_for_timeout(180)
+    click("#toggleLight")
+    paused = page.evaluate(bitmap)
+    assert paused != first
+    page.wait_for_timeout(100)
+    assert paused == page.evaluate(bitmap)
+    seek(0)
+    assert loc("#guided span").all_text_contents()==["1.000","0.000"]
+    seek(1000)
+    assert loc("#guided span").all_text_contents()==[
+        page.inner_text(f".port{i} strong").split()[0] for i in range(2)]
+    assert "Joint" in page.inner_text("#largest")
+    click("#largest")
+    assert "Radiation" in page.inner_text("dialog")
+    click("#close")
+    click("#markers")
+    assert loc("#markers").get_attribute("aria-pressed")=="false"
+    click("#markers")
+    page.select_option("#speed","2")
+    click("#replay")
+    wait_for_motion()
+    assert int(page.input_value("#position")) < 500
+    page.select_option("#speed","1")
     page.select_option('[data-unit="power1"]',"dBm")
     assert page.input_value('[name="power1"]') == "0"
     page.fill('[name="power1"]',"10")
@@ -48,6 +87,10 @@ def check(page):
     page.fill('[name="depth1"]', "55")
     click("#run")
     ready()
+    seek(490)
+    assert loc("#guided span").last.text_content()=="0.000"
+    seek(510)
+    assert float(loc("#guided span").last.text_content())>0
     click("nav button:nth-child(2)")
     page.select_option('[name="y"]',"r1")
     page.fill('[name="count"]', "3")
@@ -78,6 +121,15 @@ def check(page):
     assert "Test run" in page.inner_text("#view")
     click('button[data-row="0"]')
     ready()
+    click("#reset")
+    ready()
+    click('summary:has-text("Loss settings")')
+    page.fill('[name="reflection"]',"100")
+    click("#run")
+    ready()
+    seek(900)
+    assert loc("#guided span").all_text_contents()==["0.000","0.000"]
+    assert "Reflection" in page.inner_text("#largest")
     click("#reset")
     ready()
     click("#export")

@@ -20,6 +20,8 @@ The service binds only to loopback. No cloud account, Node build, external fonts
 
 ## First experiment
 
+**Light playback.** Click **Run simulation** to launch a pulse from the active inputs in the top view. The two numbers beside the scrubber follow the brightest pulse, cyan for fiber 1 and amber for fiber 2. Pause, replay, drag the slider or adjust the speed. **Loss markers** toggles the three regional callouts. Select **Largest loss** to inspect each contribution on both fibers. The section view is static. When reduced motion is enabled, press Play to start.
+
 1. Choose 1×2 or 2×2 and a fabrication method. Select the wavelength, power, and launch. A 1×2 terminates the unused input. A 2×2 can launch either input or both. Coherent phase is specified at the start of the join.
 2. Enter the fiber specifications. Use the small unit selectors to change display units. The five wavelength shortcuts are in nm. Numeric edits require **Run simulation**. Changing a preset or optical selector runs the current setup. A faded result belongs to the previous run.
 3. **Fused taper** uses active fusion length, diameter of each waist lobe and spacing between lobe centers. Select the solver and the axial coupling profile. Try the default, then increase the mesh resolution and compare. The furnace fields are a record of the recipe. They do not predict the final glass geometry.

@@ -76,6 +76,14 @@ Roughness, adhesive, tilt, gaps, macro/microbends, stress, mode mismatch, nonadi
 
 For launched power P and useful outputs A,B, split = 100 A/(A+B), efficiency = 100(A+B)/P, excess loss = −10 log₁₀((A+B)/P), IL = −10 log₁₀(Pout/P) for one excited input, imbalance = 10 log₁₀(max(A,B)/min(A,B)). Undefined or nonfinite log results use null in JSON. Residual = P − A − B − sum of debits. Floating-point residuals test arithmetic consistency only.
 
+## Light playback · web/playback.js
+
+The diagram animates a slowed schematic of the steady-state solution. Brightness scales with the square root of the guided power fraction for visibility. Colors identify channels, not wavelengths. Playback speed, pulse spacing and the apparent travel time through each region have no physical time calibration. No transient electromagnetic field is computed.
+
+In the taper, the bright pulse follows the sampled numerical trace with linear interpolation. At the exit it switches to the values after the joint debits. A polished crossing switches directly between entry and exit values. Lead readouts interpolate between the two boundary powers for display. They do not determine where individual connector or bending losses occur.
+
+The JSON result's `flow` records the launch, entry to the join, mixed power, and exit after joint loss, in mW per fiber. Regional amounts in the callouts sum the same per-fiber debits used for the loss budget. The highlighted region has the largest absolute power removed. The source listed is its largest individual contribution. Rings are schematic anchors for these regional sums, not defect coordinates or measured loss densities. A lossless split shows no markers.
+
 ## Verification
 
 See `tests/test_engine.py` and `tests/test_studies.py`. The ideal κL = π/4, lossless A launch gives 0.5 mW per output for 1 mW launched, 3.0103 dB IL and 0 dB excess loss. Opposite quadrature phases on balanced inputs route light to opposite ports. Tests also cover detuning, custom envelopes, invalid geometry, grid refinement, fixed random seeds, gain rejection and held-out interpolation. At 1550 nm, 20 µm lobe diameter, 16 µm pitch, nglass = 1.444 and air, the numerical κ is approximately 0.765 rad/mm on the 20-cell grid and 0.767 rad/mm at higher resolution. Compare output powers as well as κ because small phase errors accumulate with length. This single mesh check does not establish general convergence, domain independence or agreement with hardware. No experimental error bars are available.
