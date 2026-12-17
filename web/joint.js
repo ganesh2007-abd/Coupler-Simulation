@@ -1,4 +1,5 @@
 import {num,fixed} from './shared.js'
+import {transferSamples} from './joint-mesh.js'
 
 // The detail diagram keeps the join between x=140 and x=860. The short
 // margins show the powers immediately before and after the component.
@@ -15,26 +16,13 @@ const label=(x,y,value,color='#c3d6ef',anchor='middle')=>`<text x="${x}" y="${y}
 function transfer(r,colors){
   const rows=r.trace
   const last=rows.length-1
-  const values=rows.map((row,i)=>{
-    const prev=rows[Math.max(0,i-1)],next=rows[Math.min(last,i+1)]
-    return (next[2]-prev[2])/(next[0]-prev[0]||1)
-  })
-  const maximum=Math.max(...values.map(Math.abs))
-  // A chevron gives the net direction in a short interval of z. It is
-  // deliberately omitted for constant power and unresolved oscillations.
-  const resolved=maximum>1e-10*r.input&&!r.warnings.some(w=>w.includes('Axial sampling'))
   let arrows='',dots=''
-  if(resolved){
-    for(let j=0;j<36;j++){
-      const index=Math.round((j+.5)*last/36)
-      const slope=values[index], strength=Math.abs(slope)/maximum
-      if(strength<.07)continue
-      const x=start+(j+.5)*length/36, color=colors[slope>0?1:0]
-      arrows+=`<g transform="translate(${x} 144) scale(1 ${Math.sign(slope)})" opacity="${.12+.68*strength}">
-        <path d="M0 -15V12m-4 -4 4 5 4-5" stroke="${color}" fill="none" stroke-width="1.6" stroke-linecap="round"/>
-      </g>`
-      dots+=`<circle cx="${x}" r="${1+1.1*strength}" fill="${color}" opacity="${strength}" data-way="${Math.sign(slope)}"/>`
-    }
+  for(const {u,sign,strength} of transferSamples(r)){
+    const x=80+u*840, color=colors[sign>0?1:0]
+    arrows+=`<g transform="translate(${x} 144) scale(1 ${sign})" opacity="${.12+.68*strength}">
+      <path d="M0 -15V12m-4 -4 4 5 4-5" stroke="${color}" fill="none" stroke-width="1.6" stroke-linecap="round"/>
+    </g>`
+    dots+=`<circle cx="${x}" r="${1+1.1*strength}" fill="${color}" opacity="${strength}" data-way="${sign}"/>`
   }
   let s=`<rect x="140" y="65" width="720" height="158" rx="12" fill="#2c769e" fill-opacity=".09" stroke="#6695be" stroke-opacity=".52" stroke-dasharray="5 5"/>`
   for(let i=0;i<2;i++){
