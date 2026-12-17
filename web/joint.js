@@ -99,7 +99,7 @@ export function jointUpdate(panel,r){
         probe=panel.querySelector('#probe')
         dots=[...panel.querySelectorAll('#flowDots circle')]
       }
-      probe.setAttribute('transform',`translate(${start+length*fraction},0)`)
+      probe?.setAttribute('transform',`translate(${start+length*fraction},0)`)
       // Travel direction, not speed, encodes the local signed transfer.
       const phase=(u*7)%1
       for(const dot of dots)dot.setAttribute('cy',144+(phase-.5)*30*Number(dot.dataset.way))

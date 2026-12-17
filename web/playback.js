@@ -69,7 +69,7 @@ function inspect(stages,r){
     <p>Total removed · ${lossText(stages.reduce((v,s)=>v+s.amount,0))} of ${num(r.input,5)} mW launched. Transfer between fibers is useful power. Pulse speed and marker locations are schematic.</p>`)
 }
 
-export function playback(r,colors,restart){
+export function playback(r,colors,restart,scene){
   const panel=$('#geometry'),canvas=$('#light'),ctx=canvas.getContext('2d')
   const play=$('#toggleLight'),range=$('#position'),speedControl=$('#speed')
   const toggle=$('#markers'),largest=$('#largest'),location=$('#location'),guided=all('#guided span')
@@ -88,7 +88,7 @@ export function playback(r,colors,restart){
   const summary=largest.innerHTML, joint=stages[1]
   const jointSummary=`<span>${icon('loss',15)} Joint loss</span><b>${lossText(joint.amount)}${joint.amount?' · '+joint.entries[0][0]:''}</b>`
   const updateJoint=jointUpdate(panel,r)
-  let detail=false
+  let detail=false,solid=false
   let t=0, playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
   let launching=restart&&playing, painted=0
   let view,zoom,dx,dy,tracks=[],scale=1,last=0,frame=0,guide
@@ -116,16 +116,22 @@ export function playback(r,colors,restart){
     canvas.width=background.width=Math.round(canvas.clientWidth*dpr)
     canvas.height=background.height=Math.round(canvas.clientHeight*dpr)
     scale=Math.min(canvas.width/1000,canvas.height/285)
-    painted=0
+    rebuild()
     paint()
+  }
+  function rebuild(){
+    bg.resetTransform()
+    bg.clearRect(0,0,background.width,background.height)
+    painted=0
+    if(solid&&scale){
+      transform(bg)
+      const paths=scene.prepare(bg,canvas.height/(1000*scale),canvas.clientWidth)
+      tracks=paths.map(point=>positions.map(point))
+    }
   }
   function paintBase(end){
     if(end===painted)return
-    if(end<painted){
-      bg.resetTransform()
-      bg.clearRect(0,0,canvas.width,canvas.height)
-      painted=0
-    }
+    if(end<painted)rebuild()
     transform(bg)
     // A cached envelope shows even the weak parts of a mode exchange.
     tracks.forEach((pts,i)=>{
@@ -264,7 +270,8 @@ export function playback(r,colors,restart){
   }
   function paint(){
     if(!tracks.length||!canvas.width)return
-    paintBase(launching?Math.floor(t*samples):samples)
+    const showLight=!solid||scene.layers.flow
+    if(showLight)paintBase(launching?Math.floor(t*samples):samples)
     ctx.resetTransform()
     ctx.globalAlpha=1
     ctx.globalCompositeOperation='source-over'
@@ -272,7 +279,7 @@ export function playback(r,colors,restart){
     ctx.drawImage(background,0,0)
     transform(ctx)
     ctx.globalCompositeOperation='lighter'
-    tracks.forEach((pts,i)=>{
+    if(showLight)tracks.forEach((pts,i)=>{
       const count=detail&&!r.trace?4:7
       for(let j=0;j<count;j++){
         const u=t-j/count
@@ -280,7 +287,8 @@ export function playback(r,colors,restart){
       }
     })
     ctx.globalCompositeOperation='source-over'
-    if(markers)stages.forEach(mark)
+    if(solid)scene.overlay(ctx,t,zoom,dx,dy,markers&&joint.amount?lossText(joint.amount):null,launching)
+    else if(markers)stages.forEach(mark)
     const p=readPower(t)
     if(detail)updateJoint(t,p)
     const position=detail ? .29+.42*t : t
@@ -330,7 +338,9 @@ export function playback(r,colors,restart){
   })
   cleanup.observe($('#view'),{childList:true})
   return {seek,layout(next,z,x,y){
-    const close=next==='Joint'
+    const sameView=view===next
+    solid=next==='Joint3D'
+    const close=next==='Joint'||solid
     if(close!==detail){
       // Preserve a paused axial position on entry and exit when possible.
       const span=r.trace ? .42 : .28
@@ -355,9 +365,8 @@ export function playback(r,colors,restart){
         return positions.map(point)
       })
     }
-    bg.resetTransform()
-    bg.clearRect(0,0,background.width,background.height)
-    painted=0
-    sync()
+    rebuild()
+    if(sameView)paint()
+    else sync()
   }}
 }

@@ -63,6 +63,40 @@ def check(page):
     page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
     assert abs(int(page.input_value("#position"))-500)<=2
     assert "2.60 mm" in page.inner_text("#location")
+    def inspect_3d():
+        # Swapping the diagram must not jump to an overview or restart time.
+        pos=page.input_value("#position")
+        powers=loc("#guided span").all_text_contents()
+        click('[data-view="3D"]')
+        assert page.is_visible("#layers") and page.is_visible("#jointData")
+        assert page.input_value("#position")==pos
+        initial=page.evaluate(bitmap)
+        bounds=loc("#drawing").bounding_box()
+        x=bounds["x"]+bounds["width"]/2
+        y=bounds["y"]+bounds["height"]/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+75,y+32,steps=4)
+        page.mouse.up()
+        assert page.evaluate(bitmap)!=initial
+        click("#endView")
+        assert loc("#endView").get_attribute("aria-pressed")=="true"
+        click("#resetView")
+        for layer in ("spread","shell","core","flow"):
+            button=f'[data-layer="{layer}"]'
+            before=page.evaluate(bitmap)
+            click(button)
+            assert page.evaluate(bitmap)!=before,layer
+        assert "Exploded view" in page.inner_text("#sceneNote")
+        assert page.input_value("#position")==pos
+        assert loc("#guided span").all_text_contents()==powers
+        for layer in ("spread","shell","core","flow"):
+            click(f'[data-layer="{layer}"]')
+        click('[data-view="Top"]')
+        assert not page.is_visible("#layers") and page.is_visible("#jointData")
+        assert page.input_value("#position")==pos
+
+    inspect_3d()
     click("#largest")
     assert page.is_visible("dialog")
     click("#close")
@@ -127,7 +161,15 @@ def check(page):
     assert loc("#guided span").last.text_content()=="0.000"
     seek(1000)
     assert float(loc("#guided span").last.text_content())>0
+    inspect_3d()
     click("#focusJoint")
+    click('[data-view="3D"]')
+    click("#focusJoint")
+    assert page.is_visible("#layers")
+    click("#replay")
+    wait_for_motion()
+    click("#focusJoint")
+    click('[data-view="Top"]')
     click("nav button:nth-child(2)")
     page.select_option('[name="y"]',"r1")
     page.fill('[name="count"]', "3")
@@ -192,6 +234,8 @@ def check(page):
     click("#fullscreen")
     click("#focusJoint")
     assert page.is_visible("#jointData")
+    click('[data-view="3D"]')
+    assert page.is_visible("#layers")
     assert loc("#geometry").evaluate("p=>p.scrollWidth<=p.clientWidth")
     page.keyboard.press("Escape")
     page.wait_for_selector("#geometry.expanded",state="detached")

@@ -299,3 +299,27 @@ body:has(#geometry.expanded){overflow:hidden}
 @media (max-height:520px){
  #geometry.expanded #jointData{margin-top:5px;padding:6px 12px;font-size:12px}
 }
+
+/* Rotatable joining region */
+#layers{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:12px 22px 0}
+#layers>div{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#geometry #layers button{border:1px solid #405471;padding:6px 11px;color:#9fb6d0;font-size:12px}
+#geometry #layers button[aria-pressed=true]{border-color:#347ba1;color:#cdf4ff;background:#164060}
+#layers button:before{content:'';height:7px;width:7px;border:1px solid currentColor;border-radius:50%;display:inline-block}
+#layers button[aria-pressed=true]:before{background:#50d9fa;border-color:#50d9fa}
+#sceneNote{color:#b1c6df;font-size:12px}
+#geometry.solid-view:not(.expanded) #drawing{height:clamp(320px,29vw,520px)}
+#geometry.solid-view #drawing{cursor:grab}
+#geometry.solid-view #drawing:active{cursor:grabbing}
+#geometry.joint-view .views button[data-view="3D"]:not(.active){color:#6de1ff}
+@container (max-width:600px){
+  #layers{padding:10px 9px 0}
+  #layers>div{gap:4px}
+  #geometry #layers button{font-size:11px;gap:4px;padding:5px 6px}
+  #sceneNote{font-size:11px}
+  #geometry.solid-view:not(.expanded) #drawing{height:275px}
+}
+@media(max-height:500px){
+  .expanded #layers{padding:5px 10px 0;justify-content:center}
+  .expanded #sceneNote{display:none}
+}

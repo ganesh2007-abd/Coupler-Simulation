@@ -1,6 +1,7 @@
 import {icon,$,all,num,fixed} from './shared.js'
 import {transport,playback} from './playback.js'
 import {jointDiagram,jointReadout} from './joint.js'
+import {jointScene,sceneControls} from './joint-scene.js'
 let view='Top', zoom=1, dx=0, dy=0, yaw=.16, tilt=.63
 const colors=['#31ccff','#ffb748']
 const path=(d,col,width=1,extra='')=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" ${extra}/>`
@@ -109,7 +110,7 @@ function projected(c,r){
 }
 export function geometry(){
   return `<section id="geometry"><div class="geohead"><h2>${icon('sim',19)}Light propagation</h2><button id="markers" aria-label="Loss markers" aria-pressed="true">${icon('loss',15)}Loss markers</button><div class="views">${['Top','Side','Section','3D'].map(v=>`<button data-view="${v}">${v}</button>`).join('')}</div><button id="fullscreen"></button></div>
-  ${jointReadout()}
+  ${jointReadout()}${sceneControls()}
   <div class="stage"><svg id="drawing" viewBox="0 0 1000 285" xmlns="http://www.w3.org/2000/svg" aria-label="Coupler schematic"></svg>
   <canvas id="light" aria-hidden="true"></canvas></div>
   <div class="caption">${icon('info',14)} <span id="caption"></span></div>
@@ -156,9 +157,13 @@ export function wireGeometry(c,r,restart){
   const panel=$('#geometry')
   wireFullscreen(panel)
   if(restart){view='Top';zoom=1;dx=dy=0}
-  const player=playback(r,colors,restart)
+  const scene=jointScene(c,r,colors)
+  const endView=$('#endView')
+  const player=playback(r,colors,restart,scene)
   const focus=$('#focusJoint')
   let previous='Top'
+  const detailView=()=>view==='Joint'||view==='Joint3D'
+  const tabs=all('[data-view]')
   function transform(){
     svg.querySelector('g').setAttribute('transform',`translate(${dx+500} ${dy+144}) scale(${zoom}) translate(-500 -144)`)
     $('#zoomLevel').textContent=Math.round(zoom*100)+'%'
@@ -167,27 +172,54 @@ export function wireGeometry(c,r,restart){
     player.layout(view,zoom,dx,dy)
   }
   function draw(){
-    const detail=view==='Joint'
+    const detail=detailView(),solid=view==='Joint3D'
     $('#jointData').hidden=!detail
+    $('#layers').hidden=!solid
+    $('#sceneNote').textContent=scene.note()
+    panel.classList.toggle('solid-view',solid)
     panel.classList.toggle('joint-view',detail)
     focus.setAttribute('aria-pressed',detail)
     focus.querySelector('span').textContent=detail?'Overview':'Zoom to joint'
     focus.title=detail?'Return to overview':'Zoom to joining region'
     $('.geohead h2').lastChild.textContent=detail?'Joining region':'Light propagation'
-    all('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
-    $('#caption').textContent=detail?(r.trace?'Click along the join to inspect · Loss applied at exit':'Contact schematic · Transfer applied at crossing'):
+    for(const tab of tabs){
+      const key=tab.dataset.view
+      tab.hidden=detail&&['Side','Section'].includes(key)
+      tab.textContent=detail?(key==='Top'?'2D joint':key==='3D'?'3D joint':key):key
+      const active=detail?key===(solid?'3D':'Top'):key===view
+      tab.classList.toggle('active',active)
+      tab.setAttribute('aria-pressed',active)
+    }
+    $('#caption').textContent=solid?'Drag to rotate · Shift + drag to pan · Not to scale':
+      detail?(r.trace?'Click along the join to inspect · Loss applied at exit':'Contact schematic · Transfer applied at crossing'):
       view==='3D'?'Drag to rotate · Shift + drag to pan · Schematic':view==='Section'?'Cross section · Not to scale':'Slowed schematic · Losses by region'
-    svg.innerHTML=defs+`<g>${detail?jointDiagram(c,r,colors):view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
+    svg.innerHTML=defs+`<g>${solid?'':detail?jointDiagram(c,r,colors):view==='Section'?section(c,r):view==='Top'&&c.method==='fusion'?fused(c,r):projected(c,r)}</g>`
     transform()
   }
-  function reset(){zoom=1;dx=dy=0;yaw=.16;tilt=.63;draw()}
+  function reset(end=false){
+    zoom=1;dx=dy=0;yaw=.16;tilt=.63
+    scene.reset(end)
+    endView.setAttribute('aria-pressed',end)
+    draw()
+  }
+  endView.onclick=()=>reset(endView.getAttribute('aria-pressed')!=='true')
   focus.onclick=()=>{
-    if(view==='Joint')view=previous
-    else{previous=view==='Section'?'Top':view;view='Joint'}
+    if(detailView())view=previous
+    else{previous=view==='Section'?'Top':view;view=view==='3D'?'Joint3D':'Joint'}
     reset()
   }
   svg.ondblclick=()=>focus.click()
-  all('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;reset()})
+  tabs.forEach(btn=>btn.onclick=()=>{
+    view=detailView()?(btn.dataset.view==='3D'?'Joint3D':'Joint'):btn.dataset.view
+    reset()
+  })
+  all('[data-layer]').forEach(btn=>btn.onclick=()=>{
+    const key=btn.dataset.layer
+    scene.toggle(key)
+    btn.setAttribute('aria-pressed',scene.layers[key])
+    $('#sceneNote').textContent=scene.note()
+    transform()
+  })
   function magnify(factor,x=500,y=144){
     const next=Math.max(.5,Math.min(10,zoom*factor))
     dx=(x-500)+(dx-x+500)*next/zoom
@@ -197,7 +229,7 @@ export function wireGeometry(c,r,restart){
   }
   $('#zoomIn').onclick=()=>magnify(1.25)
   $('#zoomOut').onclick=()=>magnify(1/1.25)
-  $('#resetView').onclick=reset
+  $('#resetView').onclick=()=>reset()
   svg.onwheel=e=>{
     if(!panel.classList.contains('expanded')&&!e.ctrlKey)return
     e.preventDefault()
@@ -228,7 +260,11 @@ export function wireGeometry(c,r,restart){
       magnify(distance()/before,mid.x,mid.y)
       return
     }
-    if(view==='3D'&&!e.shiftKey){yaw+=x*.008;tilt+=y*.008;draw()}
+    if(view==='Joint3D'&&!e.shiftKey){
+      if(x||y)endView.setAttribute('aria-pressed',false)
+      scene.rotate(x,y);transform()
+    }
+    else if(view==='3D'&&!e.shiftKey){yaw+=x*.008;tilt+=y*.008;draw()}
     else{
       const scale=svg.getScreenCTM().a
       dx+=x/scale;dy+=y/scale

@@ -26,6 +26,10 @@ The service binds only to loopback. No cloud account, Node build, external fonts
 
 Use the wheel in full screen, pinch on a touch screen, or press the + and − controls to change magnification. Drag to pan. Reset view recenters the current diagram. **Overview** returns to the whole coupler. **Exit** or Esc leaves full screen. Browsers without native full screen use the available viewport.
 
+**Rotate the joint.** In **Zoom to joint**, choose **3D joint**. Alternatively, zoom from the **3D** overview. Drag to rotate, Shift + drag to pan and select **End view** to look along fiber 1. Pause and scrub to compare a single position in 2D and 3D. The controls switch the cladding, core paths and light transfer on or off. Use **Spread apart** to see the opposed surfaces. It separates the drawing only. All readings still describe the assembled device.
+
+In the fused view the moving arrows show local power exchange. The core paths are illustrative because the waist solver treats the glass as homogeneous. In the polished view a moving indicator connects the incoming and receiving arms at the crossing. Its direction uses the measured or specified net fraction. The schematic does not resolve the electric field or the exact route of light through the contact.
+
 1. Choose 1×2 or 2×2 and a fabrication method. Select the wavelength, power, and launch. A 1×2 terminates the unused input. A 2×2 can launch either input or both. Coherent phase is specified at the start of the join.
 2. Enter the fiber specifications. Use the small unit selectors to change display units. The five wavelength shortcuts are in nm. Numeric edits require **Run simulation**. Changing a preset or optical selector runs the current setup. A faded result belongs to the previous run.
 3. **Fused taper** uses active fusion length, diameter of each waist lobe and spacing between lobe centers. Select the solver and the axial coupling profile. Try the default, then increase the mesh resolution and compare. The furnace fields are a record of the recipe. They do not predict the final glass geometry.
@@ -69,3 +73,5 @@ The server exposes GET `/schema`, JSON POST `/simulate`, `/study` and `/measure`
 ```
 
 The browser test starts a temporary server and uses synthetic data in a fresh browser profile. The tests do not require laboratory records. Recheck scientific limits and repeat held-out validation after changing any physics module.
+
+For an additional check of the 3D geometry and arrow calculations, run `node --test tests/joint-mesh.test.mjs` with Node 24. The application itself does not need Node.
