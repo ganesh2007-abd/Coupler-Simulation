@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.csv
+*.json
+*.jpeg
+*.jpg
+*.pdf
+*.xlsx
+*.log
+local/
+lab-data/
+reports/
+node_modules/
+.env*
