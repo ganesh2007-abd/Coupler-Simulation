@@ -1,0 +1,81 @@
+# Optical model and limitations
+
+## Conventions
+
+`optics/config.py` defines canonical units, allowed ranges and example values. Input limits protect the solver and are not manufacturing specifications. Wavelength is vacuum wavelength in nm. Transverse dimensions are µm, lead lengths m, axial lengths mm, powers mW, phase angles degrees and propagation mismatch rad/mm. The unit controls convert before calculation. One mW is 0 dBm. Glass geometry, axial profile and loss allowances are independent inputs unless constrained explicitly.
+
+A 1×2 means input A active and B terminated without feedback. For 2×2, A follows fiber 1 and B follows fiber 2. “Through” means the output on the excited fiber. The normalized ratio is always ordered output 1 then output 2. A single Jones component is assumed. The polarization label records lab conditions. No returning waves are propagated.
+
+## Leads and materials · optics/modes.py
+
+For each circular step-index lead, use radius a = core diameter/2, k = 2π/λ in µm⁻¹ and NA = √(ncore² − nclad²). V = ka NA. Solve
+
+    u J₁(u)/J₀(u) = w K₁(w)/K₀(w)
+    w² = V² − u²
+    β = √[(k ncore)² − (u/a)²],  neff = β/k
+
+The first root below min(V, 2.40482556) is bracketed using Brent's method. The K ratio uses exponentially scaled functions. This is the scalar LP01 approximation. Below V = 0.45 the root is too close to the endpoint for the chosen numerical bracket. At V ≥ 2.405 additional modes may propagate. The software warns but still models only a fundamental pair. Strong guidance, graded-index, arbitrary multimode launch and polarization-dependent loss need other solvers. Lead β is diagnostic. It does not represent detuning in a thermally modified waist.
+
+Fixed indices apply at all swept wavelengths. Optional **Silica shift** adds nSiO₂(λ) − nSiO₂(1550 nm) to both supplied 1550 nm indices. The 20 °C Sellmeier coefficients in `silica()` describe fused silica. Using the same shift for the doped core assumes constant index contrast. Attenuation, external index, explicit Δβ and loss factors do not automatically disperse.
+
+## Fusion · optics/modes.py and optics/engine.py
+
+The active region is represented by a pair of identical, overlapping circular lobes of homogeneous glass with index equal to that of the cladding. The surrounding medium has lower index. Pitch is the separation of lobe centers. Pitch ≤ diameter ensures touching or overlap. The waist diameter is that of one lobe, not the complete fused width. This geometry approximates cladding-guided operation at a reduced waist. It does not preserve a draw-volume constraint or resolve residual cores or stress. For unequal or characterized devices choose **Specified κ** and supply the local coupling and mismatch from external data. A shape change in that mode does not recalculate κ.
+
+The scalar solver uses a 5-point finite-difference discretization for
+
+    [−∇² + k²(nglass² − n(x,y)²)] ψ = (k² nglass² − β²) ψ
+
+Cell-centered square cells have width h = radius/grid. At the symmetry planes, ghost cells impose even parity in y and either even or odd in x. At the outer box the field vanishes. Padding is max(0.55 radius, 4/(k√(nglass² − noutside²))). A 4×4 subcell quadrature averages boundary permittivity. Each sector uses a sparse shift-invert eigensolve for the lowest eigenvalue (relative tolerance 10⁻¹⁰). Unguided pairs are rejected. Grid options are 20, 32 and 48 cells per radius. The domain and even/odd indices are saved.
+
+For the symmetric reference section κ₀ = (βeven − βodd)/2, converted from µm⁻¹ to rad/mm. The matched uniform power beat length is π/κ₀. Complete transfer first occurs at π/(2κ₀). The solver **assumes** adiabatic excitation and projection of one even/odd pair. High glass-to-air contrast, a nearly touching neck, nonadiabatic sections or additional guided modes can invalidate this reduction even when the grid has converged. The calculated κ is sensitive to profile errors. Benchmark against a measured length series before designing to a ratio.
+
+Join length L includes the two optional shoulders. For h(z) = min(1,z/s,(L−z)/s) and shoulder length s, the linear envelope uses h and the cosine envelope uses (1−cos πh)/2. Uniform uses 1. Custom samples, comma separated in [0,1], are equally spaced over the join with linear interpolation. These represent κ(z)/κ₀, not radius or temperature. The reported effective length integrates this envelope by the trapezoid rule. The drawing exaggerates the transitions.
+
+For differential mismatch Δβ and d = Δβ/2, omit common phase and take the exact local matrix exponential at each midpoint:
+
+    H = [[ d, κ(z)], [κ(z), −d]]
+    q = √(κ(z)²+d²)
+    U = I cos(q Δz) + i H Δz sinc(q Δz/π)
+
+Here sinc(x) = sin(πx)/(πx). Multiply segments in propagation order. The browser uses 240 steps. The Python API accepts 1–10,000. In uniform media, launched A couples fraction κ² sin²(qL)/q². At q = 0 use the identity. A constant mismatch perturbation is supplied independently and is not derived from the lead indices.
+
+Heating duration, furnace temperature, hot-zone length, pulling speed, distance, cooling and ambient temperature are saved for comparison only. Predicting shape from these requires thermal profiles, tension, viscosity and calibration. No furnace operating instructions are implied.
+
+## Side-polishing · optics/geometry.py and optics/studies.py
+
+r1 and r2 refer to longitudinal guide curvature on polishing blocks. Depth d is removed from a cladding of radius R. Residual cladding is R − a − d and must be nonnegative. The bent-axis approximation uses local cap depth
+
+    D(x) = d − r + √(r² − x²)
+    |x| ≤ √(2rd − d²)
+    face half-width = √(D(2R − D))
+
+This neglects section tilt and requires r much larger than R. Each projected convex footprint uses 161 axial samples and is clipped against the rotated and translated partner. Angle is measured between projected axes, offset along the first fiber's transverse direction. Projected overlap (µm²) is not necessarily physical contact. Normal spacing is the sum of the two center-to-face distances, gap and adhesive thickness. It is not the 3D minimum separation of displaced bent axes. No strain deformation or refractive boundary field is computed.
+
+The forward surrogate for supplied cross fraction f is
+
+    U = [[√(1−f), i√f], [i√f, √(1−f)]]
+
+This parameterizes an assumed passive symmetric mixer with quadrature phase. It is a scenario until characterized. In particular, a power-only A measurement does not establish B response or complex phase. For quantitative work use the measured launch and polarization. No parallel interaction law is applied at an intersection. A calibrated one-dimensional response can replace f and aggregate residual loss inside measured bounds. See [Lab workflow](LAB.md). Without it, varying a cut changes geometry and the remaining pigtail length only.
+
+## Power budget · optics/engine.py
+
+The join is centered in each specified total length. Remove L or the corresponding polish span from each length. On each side apply half the full pigtail attenuation in dB plus half the specified full-fiber connector and bending allowances. Power transmission for loss A dB is 10^(−A/10). Coherent input B phase is relative to A at the join. The launch vector uses square roots of the powers after input losses. Coherent propagation uses |U E|² and incoherent propagation uses |U|² P. Port transmission includes both pigtails and common losses. The complex forward matrix omits independent external lead phases. It is not a four-port scattering matrix.
+
+After mixing, remove the specified reflection fraction, then apply radiation, absorption and other joint loss in sequence before the exit leads. Each reported mW debit is the power decrement at that stage. Reflection represents power leaving the forward pair at the join. Its return destination and return-path losses are unknown. No return loss, isolation or directivity is inferred.
+
+| Entry | What to supply |
+|---|---|
+| Fiber attenuation | Measured dB/km at wavelength. Includes ordinary absorption and Rayleigh scattering if already in the specification. |
+| Connectors, bending | Full-length totals per fiber in dB, including splices or bend losses only once. |
+| Reflection | Known aggregate fraction, in percent. Zero means omitted. |
+| Radiation, absorption | Additional joint terms in dB if separately characterized. |
+| Other joint loss | Residual measured insertion penalty after all other terms, not an extra copy of total excess loss. |
+
+Roughness, adhesive, tilt, gaps, macro/microbends, stress, mode mismatch, nonadiabatic conversion, cladding modes and defects do not have independent predictive loss equations here. Capture their net effect once through measurements, or leave them unresolved. Inputs such as roughness are records unless used as the axis of a measured curve.
+
+For launched power P and useful outputs A,B, split = 100 A/(A+B), efficiency = 100(A+B)/P, excess loss = −10 log₁₀((A+B)/P), IL = −10 log₁₀(Pout/P) for one excited input, imbalance = 10 log₁₀(max(A,B)/min(A,B)). Undefined or nonfinite log results use null in JSON. Residual = P − A − B − sum of debits. Floating-point residuals test arithmetic consistency only.
+
+## Verification
+
+See `tests/test_engine.py` and `tests/test_studies.py`. The ideal κL = π/4, lossless A launch gives 0.5 mW per output for 1 mW launched, 3.0103 dB IL and 0 dB excess loss. Opposite quadrature phases on balanced inputs route light to opposite ports. Tests also cover detuning, custom envelopes, invalid geometry, grid refinement, fixed random seeds, gain rejection and held-out interpolation. At 1550 nm, 20 µm lobe diameter, 16 µm pitch, nglass = 1.444 and air, the numerical κ is approximately 0.765 rad/mm on the 20-cell grid and 0.767 rad/mm at higher resolution. Compare output powers as well as κ because small phase errors accumulate with length. This single mesh check does not establish general convergence, domain independence or agreement with hardware. No experimental error bars are available.

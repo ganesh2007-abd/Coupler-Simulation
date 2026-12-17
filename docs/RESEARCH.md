@@ -4,6 +4,8 @@ The two fixtures need different models. All starting values are examples. No spe
 
 ## Evidence and design decisions
 
+* I. H. Malitson (1965), [Interspecimen Comparison of the Refractive Index of Fused Silica](https://opg.optica.org/josa/abstract.cfm?uri=josa-55-10-1205). The 20 °C fused-silica Sellmeier relation in optics/modes.py is used within the measured spectral interval. The constant dopant offset in the optional dispersion model is an additional approximation.
+
 * H. Chang and T.-H. Lin (1992), [Modeling of fused tapered optical fiber couplers through more rigorous modal analysis](https://doi.org/10.1364/OFC.1992.FA7). In a symmetric fused biconical taper (FBT), the reduced glass boundary can guide the field. Use κ = (βeven − βodd)/2 and integrate along the interaction. The scalar eigenproblem in optics/modes.py is our approximation, not a reproduction of their solver. Use measured supermode data where available.
 * [Analytic expressions for guided modes of a step-index fiber](https://jayggg.github.io/fibermode/1_1_stepindex_exact.html), Computing Optical Fiber Modes (online technical notes, date not established). The scalar Helmholtz spectrum, LP01 characteristic equation and first higher-mode cutoff apply to circular step-index leads. They do not establish single-mode behavior in the fused region.
 * O. Parriaux, S. Gidon and A. A. Kuznetsov (1981), [Distributed coupling on polished single-mode optical fibers](https://doi.org/10.1364/AO.20.002420). Evidence for side polishing and distributed interactions. A right-angle intersection lacks the translation symmetry of an aligned pair.

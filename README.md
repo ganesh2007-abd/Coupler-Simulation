@@ -1,0 +1,65 @@
+# Coupler Studio
+
+A local optical workbench for 1×2 and 2×2 fiber couplers. Use measured dimensions to explore fused tapers, characterize side-polished crossings, study tolerances and compare predictions with optical power meters.
+
+**Research prototype.** Defaults are illustrative. Automated tests check the implementation. No fabricated coupler has been validated with this software.
+
+## Start on Windows
+
+Install 64-bit Python 3.12 with the Windows Python launcher. Double-click **start.cmd** or run `.\start.cmd` in PowerShell. First launch creates a project-local virtual environment and installs NumPy and SciPy from PyPI. Subsequent runs can work offline. Open [Coupler Studio](http://127.0.0.1:8766/) if the browser does not open. Keep the console open during use and press Ctrl+C to stop. Use `.\start.cmd --port 8770` if another application occupies the port.
+
+For Linux or macOS with Python 3.12 and compatible binary wheels:
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py
+```
+
+The service binds only to loopback. No cloud account, Node build, external fonts or GPU required. Use a recent Chromium browser. Do not expose the development server on a network.
+
+## First experiment
+
+1. Choose 1×2 or 2×2 and a fabrication method. Select the wavelength, power, and launch. A 1×2 terminates the unused input. A 2×2 can launch either input or both. Coherent phase is specified at the start of the join.
+2. Enter the fiber specifications. Use the small unit selectors to change display units. The five wavelength shortcuts are in nm. Numeric edits require **Run simulation**. Changing a preset or optical selector runs the current setup. A faded result belongs to the previous run.
+3. **Fused taper** uses active fusion length, diameter of each waist lobe and spacing between lobe centers. Select the solver and the axial coupling profile. Try the default, then increase the mesh resolution and compare. The furnace fields are a record of the recipe. They do not predict the final glass geometry.
+4. **Side-polished** computes residual cladding, normal separation and projected face overlap. Use a measured transfer fraction or fit a response curve. The default fraction is a demonstration. Radii are defined in [Model and parameter conventions](docs/MODELS.md).
+5. Enter independently measured loss allowances. Inspect powers, split, IL, excess loss, the residual and lead mode warnings. The geometry is a schematic. Drag to pan, or use 3D to rotate. The propagation graph shows computed powers before lumped joint and exit losses. Drag horizontally to zoom, Shift + drag to pan. Log view uses a floor of 10⁻¹⁰.
+6. In **Design studies**, sweep one or two variables. For a 50:50 design, start with fusion length, a 50% output-1 target and the maximum allowed excess loss. Narrow the bounds around promising candidates and repeat. Test candidate sensitivity with seeded uniform tolerances. A grid optimum can miss narrow solutions.
+7. In **Lab validation**, import a CSV or enter readings. Follow [Lab workflow](docs/LAB.md). Use **Save run** for named, local snapshots. Open a run, edit it and save under a new name to duplicate. Export JSON before clearing browser data.
+
+## Files and reproducibility
+
+* **Saved runs** live in browser local storage, separate per browser profile, host and port. JSON exports contain canonical units, all settings (including hidden inactive settings), solver output, warnings, trace, time and version. Import reruns with the installed engine. Store the original file for comparison.
+* **Export** offers simulation JSON, CSV and a printable report. Select Save as PDF in the print dialog. Chart download saves SVG. A study or lab comparison has separate Results CSV and Analysis JSON controls. The latter includes analysis settings and any imported readings. Loading it as a run restores the underlying simulation only.
+* Keep private data, reports, invention details and photos outside the public repository. `lab-data/`, `local/` and `reports/` are ignored. No data files are required to launch.
+* [Research sources](docs/RESEARCH.md) · [Equations, limits and verification](docs/MODELS.md) · [Measurement protocol](docs/LAB.md).
+
+## Script API
+
+Run from the repository root in the virtual environment. Inputs are validated against `optics/config.py`. Missing inputs use illustrative defaults.
+
+```python
+from optics.engine import simulate
+from optics.studies import study, measurements
+
+setup = dict(ports="2×2", launch="A", wave=1550, waist=20, pitch=16, join=5.2)
+r = simulate(setup, steps=480)
+print(r["outputs"], r["excess"], r["warnings"])
+s = study(setup, {"join": [0, 8]}, count=101, target=50, tolerance=1, max_loss=.5)
+print(s["best"])
+# measurements(setup, csv_text) uses the same format as Lab validation.
+```
+
+The server exposes GET `/schema`, JSON POST `/simulate`, `/study` and `/measure` with the Python keyword arguments. The UI streams study progress through `/study-stream`. At most two concurrent solver requests, 400 samples per study, 200 readings per comparison and 512,000 bytes per request. The optical engine is independent of the browser. Sparse mode results are cached in memory. A cancelled study stops as its client disconnects and a progress write fails.
+
+## Developer checks
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m playwright install chromium --only-shell
+.\.venv\Scripts\python.exe -m tests.browser_check
+```
+
+The browser test starts a temporary server and uses synthetic data in a fresh browser profile. The tests do not require laboratory records. Recheck scientific limits and repeat held-out validation after changing any physics module.
