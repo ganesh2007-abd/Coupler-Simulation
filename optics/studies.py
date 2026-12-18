@@ -17,7 +17,13 @@ def axes(c):
             return list(CURVE_AXES) + common
         return ["r1","r2","angle","depth1","depth2","gap","offset","cross"] + common
     mode = ["wave","pitch","waist","medium"] if c["solver"] == "Waist modes" else ["kappa"]
-    return ["join", *mode, "detune"] + common
+    if c["profile"]=="Hot-zone taper":
+        mode = ["wave","medium","zone","pull","pitchRatio","duration"]
+    else:
+        mode = ["join", *mode]
+        if c["profile"]=="Exponential taper":
+            mode.append("transition")
+    return [*mode, "detune", "speed", "temperature", "furnace"] + common
 
 
 def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=None, *, progress=None):

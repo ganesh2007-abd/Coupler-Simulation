@@ -1,12 +1,13 @@
 """Named engineering units. Bounds also protect interactive numerical work."""
-from math import isfinite
+from math import isfinite, exp
 
 CHOICES = {
     "method": ["fusion", "polish"], "ports": ["1×2", "2×2"],
     "launch": ["A", "B", "Coherent", "Incoherent"],
     "solver": ["Waist modes", "Specified κ"],
     "polishModel": ["Supplied transfer", "Mode overlap"],
-    "profile": ["Uniform", "Linear shoulders", "Cosine shoulders", "Custom"],
+    "profile": ["Uniform", "Linear shoulders", "Cosine shoulders", "Custom",
+                "Exponential taper", "Hot-zone taper"],
     "grid": [20, 32, 48],
     "dispersion": ["Fixed", "Silica shift"],
 }
@@ -24,6 +25,12 @@ FIELDS = {
     "adhesive": (1.45, 1, 3, ""), "roughness": (0, 0, 10000, "nm"),
     "cross": (10, 0, 100, "%"),
     "scatterRate": (0, 0, 10000, "dB/µm²"),
+    "thermo": (0, -1000, 1000, "10⁻⁶/K"),
+    "speedRef": (0, 0, 1000, "mm/s"), "heatRef": (0, 0, 4000, "°C"),
+    "speedGain": (0, -1000, 1000, "%/(mm/s)"), "heatGain": (0, -100, 100, "%/°C"),
+    "speedLoss": (0, -1000, 1000, "dB/(mm/s)"), "heatLoss": (0, -100, 100, "dB/°C"),
+    "processLoss": (0, 0, 100, "dB"),
+    "pitchRatio": (1, .001, 1, ""),
     "radiation": (.08, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
     "other": (0, 0, 100, "dB"), "reflection": (0, 0, 100, "%"),
     "temperature": (20, -273, 3000, "°C"), "furnace": (0, 0, 4000, "°C"),
@@ -104,6 +111,22 @@ def config(params):
         if any(c[k+"1"] != c[k+"2"] for k in ("core","ncore","nclad")):
             raise ValueError("Mode overlap requires matched cores and indices.")
     if c["method"] == "fusion":
+        if c["profile"] in ("Exponential taper","Hot-zone taper") and c["solver"]!="Waist modes":
+            raise ValueError("Use waist modes for a dimensioned taper.")
+        if c["profile"]=="Hot-zone taper":
+            pull = c["pull"] or c["speed"]*c["duration"]
+            if not c["zone"] or not pull:
+                raise ValueError("Enter a hot zone and pull distance or speed × duration.")
+            if pull+c["zone"]>500:
+                raise ValueError("Hot zone plus pull exceeds 500 mm.")
+            c["transition"] = pull/2
+            c["join"] = c["zone"]+pull
+            c["waist"] = c["clad1"]*exp(-pull/(2*c["zone"]))
+            c["pitch"] = c["waist"]*c["pitchRatio"]
+            if c["waist"] < 1 or c["pitch"] < .01:
+                raise ValueError("Hot-zone estimate falls below the solver diameter or pitch range.")
+        if (c["heatGain"] or c["heatLoss"]) and not (c["furnace"] and c["heatRef"]):
+            raise ValueError("Set furnace and reference temperatures for thermal calibration.")
         if c["join"] > 1000*min(c["length1"], c["length2"]):
             raise ValueError("Join exceeds fiber length.")
         if c["pitch"] > c["waist"] or c["waist"] > min(c["clad1"], c["clad2"]):
@@ -113,7 +136,7 @@ def config(params):
                 raise ValueError("Symmetric waist requires matching fibers. Use specified κ and Δβ for unequal guides.")
             if c["medium"] >= c["nclad1"]:
                 raise ValueError("Waist index must exceed the surrounding index.")
-        if c["profile"] in ("Linear shoulders","Cosine shoulders") and c["transition"]*2 > c["join"]:
+        if c["profile"] in ("Linear shoulders","Cosine shoulders","Exponential taper") and c["transition"]*2 > c["join"]:
             raise ValueError("Two transitions must fit inside the join.")
     check_curve(c)
     return c

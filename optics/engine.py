@@ -7,6 +7,7 @@ from . import VERSION
 from .config import config
 from .geometry import polished, polished_phase
 from .modes import lead, supermodes, silica
+from .taper import process_response, taper_profile
 
 
 def loss(ratio):
@@ -31,11 +32,12 @@ def envelope(c, z):
     return ramp if profile == "Linear shoulders" else (1-np.cos(pi*ramp))/2
 
 
-def transfer(c, peak, steps):
+def transfer(c, peak, steps, profile=None):
     """Exact unitary exponential of a traceless 2×2 Hamiltonian per midpoint."""
     edges = np.linspace(0, c["join"], steps+1)
     dz = c["join"]/steps
-    k = peak*envelope(c, edges[1:]-dz/2)
+    k = (np.diff(profile[1](edges))/dz if profile else
+         peak*envelope(c, edges[1:]-dz/2))
     d = c["detune"]/2
     q = np.hypot(k, d)
     s = 1j*dz*np.sinc(q*dz/pi)
@@ -45,7 +47,7 @@ def transfer(c, peak, steps):
     mats[0] = np.eye(2)
     for j, seg in enumerate(segments):
         mats[j+1] = seg @ mats[j]
-    return mats, edges, peak*envelope(c, edges)
+    return mats, edges, profile[0](edges) if profile else peak*envelope(c, edges)
 
 
 def simulate(params=None, *, trace=True, steps=240):
@@ -53,6 +55,14 @@ def simulate(params=None, *, trace=True, steps=240):
     if not isinstance(steps, int) or not 1 <= steps <= 10000:
         raise ValueError("Use 1–10000 steps.")
     warnings = []
+    if c["thermo"]:
+        for key in ("ncore1","ncore2","nclad1","nclad2"):
+            c[key] += (c["temperature"]-20)*c["thermo"]*1e-6
+            if not 1 <= c[key] <= 3:
+                raise ValueError("Temperature-corrected index outside 1–3.")
+        warnings.append("Linear ambient index shift from 20 °C applied to core and cladding.")
+        if c["method"]=="fusion" and c["solver"]=="Waist modes" and c["nclad1"]<=c["medium"]:
+            raise ValueError("Temperature-corrected cladding must exceed surrounding index.")
     if c["dispersion"] == "Silica shift":
         shift = silica(c["wave"])-silica(1550)
         for i in "12":
@@ -76,6 +86,8 @@ def simulate(params=None, *, trace=True, steps=240):
     fusion = c["method"] == "fusion"
     process_db = 0.
     if fusion:
+        scale, process_db = process_response(c)
+        profile = None
         if c["solver"] == "Waist modes":
             mode = supermodes(c["waist"], c["pitch"], c["wave"], c["nclad1"], c["medium"], c["grid"])
             model = "Scalar waist modes · two-mode propagation"
@@ -84,11 +96,25 @@ def simulate(params=None, *, trace=True, steps=240):
             mode = dict(kappa=c["kappa"])
             model = "Specified κ · two-mode propagation"
             warnings.append("Specified κ and Δβ remain fixed when dimensions or wavelength change.")
-        if c["profile"] != "Uniform":
+        mode = mode | dict(kappa=mode["kappa"]*scale)
+        if c["profile"] in ("Exponential taper","Hot-zone taper") and c["transition"]:
+            profile = taper_profile(c, scale)
+            model = "Exponential taper · local supermodes"
+            warnings.append("Symmetric exponential transitions with constant relative fusion. Assumes adiabatic evolution and omits residual cores.")
+            if c["profile"]=="Hot-zone taper":
+                warnings.append("Constant hot-zone estimate. Explicit pull takes priority over speed × time.")
+        elif c["profile"] != "Uniform":
             warnings.append("Longitudinal κ profile is an assumed envelope. Transitions are not a thermal prediction.")
-        geometry = dict(mode, integrated=float(np.trapezoid(envelope(c, np.linspace(0,c["join"],1001)),
-                                                           dx=c["join"]/1000)))
-        mats, z, local = transfer(c, mode["kappa"], steps)
+        if scale != 1 or process_db:
+            warnings.append("Linear process calibration applied. Use only within the measured speed and temperature range.")
+        if profile:
+            phase = float(profile[1](c["join"]))
+            effective = phase/mode["kappa"] if mode["kappa"] else 0.
+        else:
+            effective = float(np.trapezoid(envelope(c, np.linspace(0,c["join"],1001)), dx=c["join"]/1000))
+        geometry = dict(mode, integrated=effective, processScale=scale,
+                        dimensions={key:c[key] for key in ("waist","pitch","join","transition")})
+        mats, z, local = transfer(c, mode["kappa"], steps, profile)
         if trace and c["join"]*np.hypot(mode["kappa"], c["detune"]/2) > steps*pi/4:
             warnings.append("Axial sampling is coarse for this beat length. Refine steps before interpreting the trace.")
     else:
