@@ -1,7 +1,7 @@
 """Synthetic fixtures only. Published observations are stored separately."""
 import pytest
 
-from literature_check import check_lab_math, check_polish, check_speed, check_waist
+from literature_check import check_lab_math, check_polish, check_speed, check_waist, reference_transfer
 
 
 def test_held_out_speed_rows_cannot_change_anchor_or_inflate_sample_count():
@@ -21,6 +21,19 @@ def test_waist_prediction_does_not_read_the_target():
         return next(check_waist(dict(width_um=40, medium=1,
             devices=[dict(wave_nm=1550, length_mm=1, split_pct=target)])))
     assert first(10)["model"] == first(85)["model"]
+
+
+def test_calibration_excludes_own_device_target():
+    data = dict(width_um=10., medium=1., devices=[
+        dict(wave_nm=1550, length_mm=2., split_pct=31),
+        dict(wave_nm=1320, length_mm=1., split_pct=69)])
+    def predict():
+        return next(reference_transfer(data, .7))["model"]
+    a = predict()
+    data["devices"][0]["split_pct"] = 80
+    assert predict() == a
+    data["devices"][1]["split_pct"] = 20
+    assert predict() != pytest.approx(a)
 
 
 def test_radius_response_uses_cross_power_change():

@@ -12,6 +12,7 @@ from statistics import mean
 
 from optics.engine import simulate
 from optics.studies import measurements
+from optics.taper import length_bias
 
 
 # Reference powers are normalized to 1 mW. No unreported losses are added.
@@ -136,7 +137,36 @@ def run(data):
     return results
 
 
-def compare(data, shoulder):
+def reference_transfer(data, shoulder):
+    """Leave one device out. No target from the held-out device enters its fit."""
+    devices = data["devices"]
+    if len(devices)<2:
+        raise ValueError("Use at least two distinct reference devices.")
+    diameter = data["width_um"]/2
+    for grid in (20,32,48):
+        setups = [BASE | dict(solver="Waist modes", profile="Exponential taper",
+                               waist=diameter, pitch=diameter, wave=d["wave_nm"],
+                               medium=data["medium"], dispersion="Silica shift",
+                               grid=grid, join=d["length_mm"]+2*shoulder,
+                               transition=shoulder) for d in devices]
+        for i, device in enumerate(devices):
+            refs = [j for j in range(len(devices)) if j!=i]
+            corrections = [length_bias(simulate(setups[j],trace=False)["geometry"],
+                                       1-devices[j]["split_pct"]/100) for j in refs]
+            setup = setups[i] | dict(lengthBias=mean(corrections))
+            case = str(device["wave_nm"])+" nm"
+            for shift in ([0,-.01,.01] if grid==20 else [0]):
+                p = setup | dict(join=setup["join"]+shift)
+                predicted = simulate(p, trace=False)["split"]
+                role = "length check" if shift else "held out" if grid==20 else "grid check"
+                yield record("waists", role, case, "out1 share", "%",
+                             device["split_pct"], predicted, p)
+            if grid==20:
+                yield record("waists", "control", case, "constant predictor", "%",
+                             device["split_pct"], mean(devices[j]["split_pct"] for j in refs), {})
+
+
+def compare(data, shoulder, transfer=False):
     # Keep nuisance sweeps and alternative captions outside the test counts.
     batches = {
         "legacy": run(data),
@@ -146,6 +176,8 @@ def compare(data, shoulder):
         "air control": list(check_polish(data["polish"], True, False)),
         "two anchors": list(check_speed(data["speed"], two_point=True))
     }
+    if transfer:
+        batches["reference"] = list(reference_transfer(data["waists"], shoulder))
     return [dict(row, variant=variant, source=data[row["study"]]["source"])
             for variant, rows in batches.items() for row in rows]
 
@@ -153,13 +185,18 @@ def compare(data, shoulder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--transfer", action="store_true",
+                        help="Also evaluate equivalent length calibration on separate devices.")
     parser.add_argument("--shoulder-mm", type=float,
                         help="Compare both models assuming this length per shoulder.")
     args = parser.parse_args()
     data = json.loads(args.data.read_text(encoding="utf-8-sig"))
     revised = args.shoulder_mm is not None
-    results = compare(data, args.shoulder_mm) if revised else run(data)
-    target = args.data.with_name(args.data.stem+("-comparison.csv" if revised else "-results.csv"))
+    if args.transfer and not revised:
+        parser.error("--transfer requires --shoulder-mm")
+    results = compare(data, args.shoulder_mm, args.transfer) if revised else run(data)
+    suffix = "-transfer.csv" if args.transfer else "-comparison.csv" if revised else "-results.csv"
+    target = args.data.with_name(args.data.stem+suffix)
     with target.open("w", newline="", encoding="utf-8-sig") as file:
         writer = csv.DictWriter(file, fieldnames=list(results[0]))
         writer.writeheader()
@@ -174,7 +211,9 @@ def main():
                              if r["role"] in ("unfitted", "held out", "caption","sensitivity")):
         group = [r for r in results if group_key(r) == key]
         mae = mean(r["absolute_error"] for r in group)
-        print(f"{' '.join(key)} MAE ({len(group)} cases): {mae:.4f} {group[0]['error_unit']}")
+        limit = sum(r["absolute_error"]<5 for r in group)
+        threshold = f", {limit}/{len(group)} below 5 pp" if group[0]["unit"]=="%" else ""
+        print(f"{' '.join(key)} MAE ({len(group)} cases): {mae:.4f} {group[0]['error_unit']}{threshold}")
     print(target)
 
 
