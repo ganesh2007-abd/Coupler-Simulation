@@ -56,7 +56,7 @@ def polished(c):
     return dict(one=one, two=two, area=area, normal=separation)
 
 
-def polished_phase(c, geometry, mode):
+def polished_phase(c, geometry, mode, *, record=False):
     """LP01 coupling integral in µm. See Uematsu et al. (2023), Eqs. 3–9.
 
     Finite cut lengths, angular mismatch and layer decay are approximations.
@@ -91,4 +91,7 @@ def polished_phase(c, geometry, mode):
         return prefactor*k0e(arg)*np.exp(2*w-arg+layer+angular)
 
     angle, _ = quad(local, -limit, limit, points=[0], epsabs=1e-11, epsrel=1e-7)
+    if record:
+        geometry["overlap"] = dict(u2=u2, w=w, spot=spot, angular=angular,
+                                   layer=layer, limit=limit, centerKappa=local(0.))
     return angle

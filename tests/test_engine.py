@@ -93,6 +93,14 @@ def test_flow_debits_close_each_channel(method):
              power2=2, bend2=.2, connector1=.8, radiation=.3, reflection=4)
     r = simulate(c)
     flow = r["flow"]
+    joint = np.array(flow["jointReal"]) + 1j*np.array(flow["jointImag"])
+    field = np.sqrt(flow["entry"]).astype(complex)
+    field[1] *= np.exp(1j*np.deg2rad(c["phase"]))
+    np.testing.assert_allclose(abs(joint @ field)**2, flow["mixed"])
+    np.testing.assert_allclose(np.array(flow["mixed"])*flow["jointGain"]*flow["leadGain"],
+                               r["outputs"])
+    if method == "fusion":
+        assert len(r["geometry"]["segmentKappa"]) == r["steps"]
     for stage, start, end in [
         ("input", flow["launch"],flow["entry"]),
         ("joint", flow["mixed"],flow["exit"]),

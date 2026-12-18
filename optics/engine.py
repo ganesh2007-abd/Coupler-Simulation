@@ -47,7 +47,8 @@ def transfer(c, peak, steps, profile=None):
     mats[0] = np.eye(2)
     for j, seg in enumerate(segments):
         mats[j+1] = seg @ mats[j]
-    return mats, edges, profile[0](edges) if profile else peak*envelope(c, edges)
+    edge_k = profile[0](edges) if profile else peak*envelope(c, edges)
+    return mats, edges, edge_k, k
 
 
 def simulate(params=None, *, trace=True, steps=240):
@@ -96,7 +97,8 @@ def simulate(params=None, *, trace=True, steps=240):
             mode = dict(kappa=c["kappa"])
             model = "Specified κ · two-mode propagation"
             warnings.append("Specified κ and Δβ remain fixed when dimensions or wavelength change.")
-        mode = mode | dict(kappa=mode["kappa"]*scale)
+        base_kappa = mode["kappa"]
+        mode = mode | dict(kappa=base_kappa*scale)
         if c["profile"] in ("Exponential taper","Hot-zone taper") and c["transition"]:
             profile = taper_profile(c, scale)
             model = "Exponential taper · local supermodes"
@@ -128,14 +130,14 @@ def simulate(params=None, *, trace=True, steps=240):
         geometry = dict(mode, integrated=effective, processScale=scale,
                         untrimmedKappa=untrimmed, couplingPhase=mode["kappa"]*effective,
                         dimensions={key:c[key] for key in ("waist","pitch","join","transition")})
-        mats, z, local = transfer(c, mode["kappa"], steps, profile)
+        mats, z, local, segment_k = transfer(c, mode["kappa"], steps, profile)
         if trace and c["join"]*np.hypot(mode["kappa"], c["detune"]/2) > steps*pi/4:
             warnings.append("Axial sampling is coarse for this beat length. Refine steps before interpreting the trace.")
     else:
         geometry = polished(c)
         model = "Polished faces · specified forward transfer"
         if c["polishModel"] == "Mode overlap":
-            phase = polished_phase(c, geometry, leads[0])
+            phase = polished_phase(c, geometry, leads[0], record=trace)
             geometry.update(phaseRad=phase, cross=100*np.sin(phase)**2)
             process_db = c["scatterRate"]*(c["roughness"]/1000)**2
             model = "Polished faces · LP01 mode overlap"
@@ -149,7 +151,10 @@ def simulate(params=None, *, trace=True, steps=240):
             axis = c["curve"]["axis"]
             xp, total_gain, coupled_gain = np.array(c["curve"]["points"]).T
             trans = np.interp(c[axis],xp,total_gain)
-            c["cross"] = min(100.,100*np.interp(c[axis],xp,coupled_gain)/trans)
+            coupled = np.interp(c[axis],xp,coupled_gain)
+            c["cross"] = min(100.,100*coupled/trans)
+            if trace:
+                geometry.update(totalGain=trans, coupledGain=coupled)
             c["other"] = loss(trans)
             geometry.update(cross=c["cross"], other=c["other"])
             model = "Polished faces · empirical response curve"
@@ -237,9 +242,14 @@ def simulate(params=None, *, trace=True, steps=240):
         # either output. Needed even at a dark port for loss de-embedding.
         geometry["pathGainsA"] = (before[0]*gain*after).tolist()
     if trace:
+        # Record the actual lossless joint, even for dark inputs and total
+        # reflection where dividing external powers cannot recover it.
         result["flow"] = dict(launch=pin.tolist(), entry=entry.tolist(),
                               mixed=guided[-1].tolist(), exit=exit_power.tolist(),
+                              leadGain=before.tolist(), jointGain=gain,
+                              jointReal=mats[-1].real.tolist(), jointImag=mats[-1].imag.tolist(),
                               losses=stages)
         if fusion:
+            geometry.update(baseKappa=base_kappa, segmentKappa=segment_k.tolist())
             result["trace"] = np.column_stack([z, guided, local]).tolist()
     return result
