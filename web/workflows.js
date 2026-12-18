@@ -120,7 +120,35 @@ function study(last,apply,schema){
     exportResults(last,settings,res)
   })
 }
-function lab(last,apply){
+function crossingLab(last,back){
+  const header='id,set,psi_deg,wave_nm,input_mw,through_mw,plus_mw,minus_mw'
+  $('#view').innerHTML=`<article class="panel"><div class="row"><h2>${icon('lab')}90° crossing · polarization sweep</h2><button id="backLab">Two-port meter</button></div>
+    <p>Measure input A, the through port and both ends (+ and −) of the perpendicular fiber. Keep the 90° contact fixed at ${last.params.wave} nm. Vary the angle of linear polarization at the crossing, in degrees from −90 to 90.</p>
+    <p>Use <b>calibration</b> near horizontal (within 10° of 0°) and vertical (within 10° of ±90°). Mark test rows <b>validation</b>. This empirical fit estimates total transverse power from polarization, without predicting directional balance from the cuts.</p>
+    <form id="workflow"><div class="tools"><button type="button" id="load">Import CSV</button><button type="button" id="template">Crossing template</button></div>
+    <textarea name="data" required aria-label="Crossing CSV" rows="6" spellcheck="false">${header}\n</textarea>
+    <p class="hint">For relative plots only, use the columns psi_deg,cross_sum_au. Near-axis samples calibrate the model and intermediate angles test it. Arbitrary units cannot establish split or loss.</p>
+    ${buttons('Check crossing')}</article>`
+  $('#backLab').onclick=back
+  $('#template').onclick=()=>download('crossing-template.csv',header+'\n','text/csv')
+  $('#load').onclick=()=>upload('.csv',s=>{
+    $('textarea').value=s
+    $('textarea').dispatchEvent(new Event('input',{bubbles:true}))
+  })
+  connect(async({data},signal)=>{
+    const r=await api('crossing',{params:last.params,data},signal)
+    if(!$('#backLab'))return
+    const unit=r.relative?'a.u.':'% of input',err=r.relative?'a.u.':'pp'
+    $('#analysis').innerHTML=facts([['Test rows',r.valid],['Fit rows',r.rows.length-r.valid],
+      ['Cross sum MAE',num(r.mae,5)+' '+err],['Constant MAE',num(r.baseline,5)+' '+err]])+
+      `<p>Estimated cross sum = ${num(r.horizontal,5)} cos² ψ + ${num(r.vertical,5)} sin² ψ (${unit}). ${r.relative?'Relative response only.':'Through power also uses horizontal and vertical reference gains.'}</p>
+      <div id="measured"></div>${exports}${table(r.rows)}`
+    const points=r.rows.map(v=>[v.psi_deg,v.cross_sum,v.estimated_cross_sum]).sort((a,b)=>a[0]-b[0])
+    if(points.length>1)chart($('#measured'),points,['Measured','Estimated'],'Linear polarization ψ (°)',unit)
+    exportResults(last,{data,analysis:'crossing'},r)
+  })
+}
+function lab(last,apply,previous=null){
   const c=last.params
   const header='id,set,wave_nm,input_mw,out1_mw,out2_mw'
   $('#view').innerHTML=`<article class="panel"><h2>${icon('lab')}Compare power meter readings</h2>
@@ -133,6 +161,15 @@ function lab(last,apply){
     <div class="inputs">${['ID','Set','nm','Input mW','Out 1 mW','Out 2 mW'].map((n,i)=>`<label>${n}${i===1?'<select id="m1"><option>validation</option><option>calibration</option></select>':`<input id="m${i}" value="${i===2?c.wave:i===3?c.power1:''}">`}</label>`).join('')}<button type="button" id="append">Add row</button></div>
     ${buttons('Compare readings')}</article>`
   const area=$('textarea')
+  if(previous!==null)area.value=previous
+  if(c.method==='polish'&&c.angle===90&&c.launch==='A'){
+    const button=document.createElement('button')
+    button.id='crossingLab'
+    button.type='button'
+    button.textContent='90° crossing · both directions'
+    button.onclick=()=>crossingLab(last,()=>lab(last,apply,area.value))
+    $('#template').after(button)
+  }
   $('#template').onclick=()=>download('meter-template.csv',header+'\n','text/csv')
   $('#load').onclick=()=>upload('.csv',s=>{area.value=s;area.dispatchEvent(new Event('input',{bubbles:true}))})
   $('#append').onclick=()=>{

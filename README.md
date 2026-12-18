@@ -6,6 +6,8 @@ A local optical workbench for 1×2 and 2×2 fiber couplers. Use measured dimensi
 
 ### Comparing published measurements
 
+Run `python literature_check.py local/literature-inputs.json --shoulder-mm 8.5 --transfer` to include a separate reference calibration comparison. Each held-out device uses the mean optical correction inferred from the other devices. The test includes mesh and length sensitivity checks and a constant predictor. Two targets of 50% cannot establish general accuracy. See [Lab validation](docs/LAB.md) for the new fusion calibration and separate right-angle crossing analysis.
+
 To reproduce the revised comparison, run `python literature_check.py local/literature-inputs.json --shoulder-mm 8.5`. The comparison writes a separate CSV with the original and revised runs. The assumed per-side shoulder length comes from half the reported elongation for the first device and half the difference between total and waist length for the second. The script also varies shoulder length by ±10%. The polished check uses a cladding-matched liquid plus an air control.
 
 The revised one-reference speed check assumes loss in dB proportional to speed and keeps the same coupling phase. The additional two-reference check estimates slopes for loss and phase on the first branch of sin²(κL) and drops both references from scoring. These are retrospective comparisons on the same publications. Use independent device measurements to establish predictive accuracy.

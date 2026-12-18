@@ -16,6 +16,26 @@ Only independent validation rows contribute to MAE and RMSE. With no calibration
 
 ## Calibration
 
+### Fusion reference correction
+
+In **Lab validation** select **Fit optical length and loss** for a zero-mismatch fused coupler. Use input A and enter reference power measurements at the configured wavelength. The solver removes the modeled path transmission to each output before estimating the split. The calibration rows replace the equivalent optical length correction and fit residual joint loss. The correction changes the modeled coupling phase without changing geometric dimensions. Under **Process calibration**, zero resets it for an uncalibrated comparison.
+
+The same power split has many solutions. If the estimated untrimmed phase is Φ and the reference fraction transferred to the other output is f, the solver picks the nearest nonnegative phase in jπ ± asin(√f). The phase difference divided by the waist coupling coefficient is the correction in equivalent length. In the model it scales the whole coupling profile to integrate to the corrected phase. This assumes a shared systematic length error across comparable runs. Check the branch against independent spectral or pull data. A single split cannot identify it.
+
+Test on a different device by applying the fit, setting the new device geometry, then comparing validation-only readings with the fit checkbox off. Use a mix of actual target splits. Validation MAE compares the modeled and observed output 1 shares in percentage points. Undefined splits do not qualify for the below-5-pp count.
+
+### Measuring a 90° crossing
+
+Choose **Side-polished**, set 90°, launch A and open **Lab validation → 90° crossing · both directions**. Record through power and both ends of the second fiber. Do not count light going into its reverse port as dissipation. The meter template takes the following columns.
+
+```csv
+id,set,psi_deg,wave_nm,input_mw,through_mw,plus_mw,minus_mw
+```
+
+Use one geometry, wavelength and alignment per file. ψ is the linear polarization angle at contact, measured from horizontal between −90° and 90°. Mark reference rows within 10° of horizontal and vertical as calibration. Reserve separate validation rows. The tool estimates transverse power summed over both directions as a percentage of input, through power and loss relative to all three outputs. The calibration averages for horizontal and vertical receive cos² ψ and sin² ψ weights. The fit cannot infer directional balance, scattering paths, or unmeasured angle and gap dependencies.
+
+Relative curves with header `psi_deg,cross_sum_au` use near-axis calibration and intermediate-angle validation automatically. Their scores have arbitrary units and cannot be used to report absolute splitting or loss. The angular form follows [Lei et al., Eq. 5 and Fig. 4(a)](https://arxiv.org/pdf/1904.05513#page=4) for a crossed nanofiber experiment. That device has tapered cylindrical waists, so application to a side-polished pair requires new measurements.
+
 Mode overlap accepts validation rows including geometry or wavelength changes. To fit a polished response curve, switch to **Supplied transfer**. For fusion, the CSV fit adjusts residual loss only. Enter independently measured local speed and temperature coefficients in **Process calibration** and reserve additional devices for evaluation.
 
 Calibration changes residual joint loss, and for side-polished devices the effective cross fraction. It does not change glass properties. Calibration rows must match the setup wavelength except for a designated wavelength curve.

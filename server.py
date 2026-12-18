@@ -10,10 +10,11 @@ from pathlib import Path
 from optics import VERSION
 from optics.config import DEFAULTS, FIELDS, CHOICES
 from optics.engine import simulate
+from optics.crossing import crossing
 from optics.studies import study, measurements
 
 ROOT = Path(__file__).parent
-API = {"/simulate": simulate, "/study": study, "/measure": measurements}
+API = {"/simulate": simulate, "/study": study, "/measure": measurements, "/crossing": crossing}
 LIMIT = threading.BoundedSemaphore(2)
 
 
