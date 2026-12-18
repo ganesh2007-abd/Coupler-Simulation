@@ -19,7 +19,7 @@ BASE = dict(ports="2×2", launch="A", power1=1., connector1=0., connector2=0.,
             atten1=0., atten2=0., radiation=0., profile="Uniform", detune=0.)
 
 
-def check_waist(data):
+def check_waist(data, shoulder=None):
     """Predict splits without fitting any observed optical output."""
     diameter = data["width_um"] / 2
     for device in data["devices"]:
@@ -29,13 +29,23 @@ def check_waist(data):
                              dispersion="Silica shift")
         for grid, shift in [(20, 0), (32, 0), (48, 0), (48, -.01), (48, .01)]:
             setup = params | dict(grid=grid, join=length+shift)
+            if shoulder is not None:
+                setup.update(profile="Exponential taper", transition=shoulder,
+                             join=length+shift+2*shoulder)
             result = simulate(setup, trace=False)
             role = "unfitted" if grid == 20 else "length check" if shift else "grid check"
             yield record("waists", role, f"{wave} nm", "out1 share", "%",
                          device["split_pct"], result["split"], setup)
+        if shoulder is not None:
+            for delta in [-.1,.1]:
+                side = shoulder*(1+delta)
+                setup = params | dict(grid=20, profile="Exponential taper",
+                                      join=length+2*side, transition=side)
+                yield record("waists", "shoulder check", f"{wave} nm", "out1 share", "%",
+                             device["split_pct"], simulate(setup, trace=False)["split"], setup)
 
 
-def check_speed(data):
+def check_speed(data, revised=False, two_point=False):
     """Use one anchor only. Unknown lengths and wavelength preclude a waist fit."""
     ref = data["anchor"]
     # Represent reported ratio by port 2 consistently. The magnitude of
@@ -43,7 +53,21 @@ def check_speed(data):
     angle = asin(sqrt(ref["ratio_pct"]/100))
     setup = BASE | dict(method="fusion", solver="Specified κ", join=1.,
                         kappa=angle, other=ref["excess_db"])
-    for sample in data["validation"]:
+    trials = data["validation"]
+    if revised:
+        # Explicit hypothesis: all reference loss is speed-dependent with
+        # zero intercept. The anchor alone cannot identify a slope.
+        setup.update(other=0., speedRef=ref["mm_s"], processLoss=ref["excess_db"],
+                     speedLoss=ref["excess_db"]/ref["mm_s"])
+    if two_point:
+        # Separate comparison. Hold out ONLY rows after the two anchors.
+        second, *trials = trials
+        dv = second["mm_s"]-ref["mm_s"]
+        angle2 = asin(sqrt(second["ratio_pct"]/100))
+        setup.update(other=0., speedRef=ref["mm_s"], processLoss=ref["excess_db"],
+                     speedGain=100*(angle2/angle-1)/dv,
+                     speedLoss=(second["excess_db"]-ref["excess_db"])/dv)
+    for sample in trials:
         params = setup | dict(speed=sample["mm_s"])
         result = simulate(params, trace=False)
         name = f"{sample['mm_s']:.2f} mm/s"
@@ -56,11 +80,17 @@ def check_speed(data):
                          sample["caption_db"], result["excess"], params)
 
 
-def check_polish(data):
+def check_polish(data, overlap=False, matched=False):
     """Test change in Pcross / Pin at fixed transfer, not an absolute fit."""
     common = BASE | dict(method="polish", wave=data["wave_nm"], angle=0.,
                          r1=data["r1_mm"], gap=data["estimated_gap_um"],
                          cross=10., curve=None)
+    if overlap:
+        common.update(polishModel="Mode overlap")
+    if matched:
+        # The experiment used index matching liquid. Approximate it by
+        # the lead cladding index. Also report an air-gap control.
+        common.update(medium=1.444)
     for i in (1, 2):
         common[f"clad{i}"] = 125.
         common[f"core{i}"] = 8.2
@@ -106,26 +136,45 @@ def run(data):
     return results
 
 
+def compare(data, shoulder):
+    # Keep nuisance sweeps and alternative captions outside the test counts.
+    batches = {
+        "legacy": run(data),
+        "revised": [*check_waist(data["waists"], shoulder),
+                    *check_speed(data["speed"], revised=True),
+                    *check_polish(data["polish"], True, True)],
+        "air control": list(check_polish(data["polish"], True, False)),
+        "two anchors": list(check_speed(data["speed"], two_point=True))
+    }
+    return [dict(row, variant=variant, source=data[row["study"]]["source"])
+            for variant, rows in batches.items() for row in rows]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--shoulder-mm", type=float,
+                        help="Compare both models assuming this length per shoulder.")
     args = parser.parse_args()
     data = json.loads(args.data.read_text(encoding="utf-8-sig"))
-    results = run(data)
-    target = args.data.with_name(args.data.stem+"-results.csv")
+    revised = args.shoulder_mm is not None
+    results = compare(data, args.shoulder_mm) if revised else run(data)
+    target = args.data.with_name(args.data.stem+("-comparison.csv" if revised else "-results.csv"))
     with target.open("w", newline="", encoding="utf-8-sig") as file:
         writer = csv.DictWriter(file, fieldnames=list(results[0]))
         writer.writeheader()
         writer.writerows(results)
     print("Lab split/loss algebra round trip passed (reconstructed powers).")
     for row in results:
-        print(f"{row['role']:12} {row['case']:14} {row['metric']:29} "
+        print(f"{row.get('variant','legacy'):12} {row['role']:12} {row['case']:14} {row['metric']:29} "
               f"{row['target']:8.3f} measured   {row['model']:8.3f} model")
-    for role, metric in dict.fromkeys((r["role"], r["metric"]) for r in results
-                                      if r["role"] in ("unfitted", "held out", "caption")):
-        group = [r for r in results if (r["role"], r["metric"]) == (role, metric)]
+    def group_key(r):
+        return (r.get("variant","legacy"), r["role"], r["metric"])
+    for key in dict.fromkeys(group_key(r) for r in results
+                             if r["role"] in ("unfitted", "held out", "caption","sensitivity")):
+        group = [r for r in results if group_key(r) == key]
         mae = mean(r["absolute_error"] for r in group)
-        print(f"{role} {metric} MAE ({len(group)} cases): {mae:.4f} {group[0]['error_unit']}")
+        print(f"{' '.join(key)} MAE ({len(group)} cases): {mae:.4f} {group[0]['error_unit']}")
     print(target)
 
 

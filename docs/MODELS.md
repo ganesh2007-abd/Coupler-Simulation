@@ -40,7 +40,13 @@ For differential mismatch Δβ and d = Δβ/2, omit common phase and take the ex
 
 Here sinc(x) = sin(πx)/(πx). Multiply segments in propagation order. The browser uses 240 steps. The Python API accepts 1–10,000. In uniform media, launched A couples fraction κ² sin²(qL)/q². At q = 0 use the identity. A constant mismatch perturbation is supplied independently and is not derived from the lead indices.
 
-Heating duration, furnace temperature, hot-zone length, pulling speed, distance, cooling and ambient temperature are saved for comparison only. Predicting shape from these requires thermal profiles, tension, viscosity and calibration. No furnace operating instructions are implied.
+### Dimensioned tapers and process terms
+
+**Exponential taper** takes the full end-to-end length L and shoulder length S. For distance z measured from the nearest end, diameter is Dwaist × (Dclad/Dwaist)^(1−z/S) up to S. The remaining uniform waist spans L − 2S. Each local spacing scales with diameter. The scalar mode solver samples 33 transverse sections per symmetric profile. The program integrates a monotone piecewise cubic interpolant of κ over each axial interval. For Δβ = 0 this preserves the interpolated total phase independent of axial step count. With detuning, repeat with finer axial steps. This model neglects core recovery on thick shoulders, radiation into other modes, variable fusion fraction and asymmetric taper deformation.
+
+**Hot-zone taper** estimates diameter as Dclad × exp(−P/(2H)) with constant heated length H, elongation P, S = P/2 and L = H + P. This idealization follows [constant-zone taper theory](https://dcc.ligo.org/public/0029/T980086/000/T980086-00.pdf). The entered pitch ratio sets the degree of fusion. P is the entered pull if positive, otherwise the separation rate times duration. Duration should then describe the pulling interval. Prefer measured dimensions when available.
+
+**Process calibration** is optional. With speed difference Δv and furnace temperature difference ΔT relative to calibration, multiply κ by 1 + (speedGain Δv + heatGain ΔT)/100. Add processLoss + speedLoss Δv + heatLoss ΔT in dB once at the joint. Enter coefficients only over a measured range. Negative loss or a negative scale is rejected. The default coefficients are zero. Ambient temperature applies a separate linear glass-index shift of thermo × 10⁻⁶ × (temperature − 20) to both indices. No thermal fields, viscosity or cooling dynamics are solved. Cooling rate remains a record. Keep duplicate contributions out of other loss fields.
 
 ## Side-polishing · optics/geometry.py and optics/studies.py
 
@@ -52,11 +58,19 @@ r1 and r2 refer to longitudinal guide curvature on polishing blocks. Depth d is 
 
 This neglects section tilt and requires r much larger than R. Each projected convex footprint uses 161 axial samples and is clipped against the rotated and translated partner. Angle is measured between projected axes, offset along the first fiber's transverse direction. Projected overlap (µm²) is not necessarily physical contact. Normal spacing is the sum of the two center-to-face distances, gap and adhesive thickness. It is not the 3D minimum separation of displaced bent axes. No strain deformation or refractive boundary field is computed.
 
+### Mode overlap
+
+For identical weakly guiding leads the parallel model uses [Uematsu et al., Eqs. 3–9](https://doi.org/10.1109/JPHOT.2023.3293657). With the LP01 parameters above, κ(z) = u² K₀(w h(z)/a) / [k ncore a² V² K₁(w)²]. Here h(z) is the distance between core centers including both bend sags, the residual claddings and surface spacing. Integrate over the shorter polished chord in µm. The signed phase φ gives amplitudes cos φ and i sin φ.
+
+Our additional approximations use equal axial coordinates on each guide and the entered offset. The angle factor exp[−(β spot sin(θ/2))²/2] estimates phase mismatch with a Gaussian spot radius a(0.65 + 1.619/V^1.5 + 2.879/V^6). For each gap or film thickness t the correction is exp[(w/a − q)t], where q = k √max(0, neff² − nlayer²). This reduces to unity for matched cladding. Multiple reflections, leaky modes and high-index guidance are omitted. A 90° junction is far outside the parallel approximation. Use direct measurements for the + geometry. RMS roughness in µm squared times a calibrated scattering coefficient gives additional dB.
+
+### Supplied and measured transfer
+
 The forward surrogate for supplied cross fraction f is
 
     U = [[√(1−f), i√f], [i√f, √(1−f)]]
 
-This parameterizes an assumed passive symmetric mixer with quadrature phase. It is a scenario until characterized. In particular, a power-only A measurement does not establish B response or complex phase. For quantitative work use the measured launch and polarization. No parallel interaction law is applied at an intersection. A calibrated one-dimensional response can replace f and aggregate residual loss inside measured bounds. See [Lab workflow](LAB.md). Without it, varying a cut changes geometry and the remaining pigtail length only.
+This parameterizes an assumed passive symmetric mixer with quadrature phase. It is a scenario until characterized. In particular, a power-only A measurement does not establish B response or complex phase. For quantitative work use the measured launch and polarization. No parallel interaction law is applied at an intersection. A calibrated one-dimensional response can replace f and aggregate residual loss inside measured bounds. See [Lab workflow](LAB.md). With supplied transfer alone, varying a cut changes geometry and remaining pigtail length only.
 
 ## Power budget · optics/engine.py
 
@@ -104,10 +118,10 @@ For fusion the grips move symmetrically. The heater color indicates a stage in t
 
 ### Optical estimates during manufacturing
 
-The animation samples a sequence of assumed steady states. `web/process-optics.js` uses the configured launch, phase, lead gains and finished solution. The moving packets are slowed visual cues. Brightness is scaled for visibility. The simulation does not solve transient heating or infer optical response from pulling speed.
+The animation samples a sequence of assumed steady states. `web/process-optics.js` uses the configured launch, phase, lead gains and finished solution. The moving packets are slowed visual cues. Brightness is scaled for visibility. The final response includes enabled process corrections. Playback does not solve transient heating.
 
 * For fusion, the **Fuse** step advances through the first 20% of the calculated axial power trace. **Stretch** advances through the remaining 80%. This illustrative length schedule holds the final coupling profile and detuning fixed. The current mixing powers are linearly interpolated at the end of that prefix. The prefix is mapped onto the visible waist. Under-resolved traces suppress intermediate readings.
-* For polished fibers, let j be the normalized eased progress of **Join**. Transfer stays zero through the first half. During the final approach the fraction f = max(0, 2j − 1)² scales the supplied or calibrated final cross power fraction. Coherent launch uses the same quadrature convention as the finished model. The animation uses only the endpoint of any calibration curve. The approach schedule is illustrative and does not predict coupling versus physical gap.
+* For polished fibers, let j be the normalized eased progress of **Join**. Transfer stays zero through the first half. During the final approach the fraction f = max(0, 2j − 1)² scales the supplied or calibrated final cross power fraction. For mode overlap f scales the signed coupling phase instead. Coherent launch uses the same quadrature convention as the finished model. The animation uses only the endpoint of any calibration curve. The approach schedule is illustrative and does not predict coupling versus physical gap.
 * For either method, f denotes the fraction of the final interaction reached so far. The animation scales the reflection fraction and each joint loss allowance in dB by f, then applies the output lead gains. Both lead allowances stay fixed throughout. The red marker reports total joint power removed at the exit of the modeled interaction. Its position is an accounting convention. Excess loss includes both leads and the joint.
 
 The small curves use normalized stage progress on the horizontal axis and independent vertical scales. For two powered inputs the signed exchange is 100 × (fiber 2 power after mixing − fiber 2 entry power) / total input. For a single input the coupling percentage uses opposite-channel power before joint loss divided by power entering the joint. The output split uses external powers after all losses. The end of either sequence uses the solver results directly.

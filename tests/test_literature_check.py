@@ -30,3 +30,20 @@ def test_radius_response_uses_cross_power_change():
                              delta_cross_pp=5))
     assert row["model"] == 0
     assert row["absolute_error"] == 5
+
+
+def test_reference_speed_loss_and_two_point_holdout_are_separate():
+    ref = dict(mm_s=.1, ratio_pct=25., excess_db=.2)
+    second = dict(mm_s=.2, ratio_pct=30., excess_db=.3)
+    last = dict(mm_s=.3, ratio_pct=40., excess_db=.6)
+    data = dict(anchor=ref, validation=[second, last])
+    rows = list(check_speed(data, revised=True))
+    assert len(rows) == 4
+    assert rows[-1]["model"] == pytest.approx(.6)
+    assert rows[-2]["model"] == pytest.approx(25.)
+    ratio, loss = check_speed(data, two_point=True)
+    assert ratio["case"] == "0.30 mm/s"
+    assert loss["model"] == pytest.approx(.4)
+    last.update(ratio_pct=0, excess_db=1)
+    changed = list(check_speed(data, two_point=True))
+    assert [r["model"] for r in changed] == [ratio["model"], loss["model"]]

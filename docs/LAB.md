@@ -16,6 +16,8 @@ Only independent validation rows contribute to MAE and RMSE. With no calibration
 
 ## Calibration
 
+Mode overlap accepts validation rows including geometry or wavelength changes. To fit a polished response curve, switch to **Supplied transfer**. For fusion, the CSV fit adjusts residual loss only. Enter independently measured local speed and temperature coefficients in **Process calibration** and reserve additional devices for evaluation.
+
 Calibration changes residual joint loss, and for side-polished devices the effective cross fraction. It does not change glass properties. Calibration rows must match the setup wavelength except for a designated wavelength curve.
 
 * For a fused device compute the measured total divided by modeled useful power with **Other joint loss** set to zero. Average this factor over calibration rows, then convert it to dB. The result cannot correct an incorrect split.
