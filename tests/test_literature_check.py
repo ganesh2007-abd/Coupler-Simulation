@@ -1,0 +1,32 @@
+"""Synthetic fixtures only. Published observations are stored separately."""
+import pytest
+
+from literature_check import check_lab_math, check_polish, check_speed, check_waist
+
+
+def test_held_out_speed_rows_cannot_change_anchor_or_inflate_sample_count():
+    data = dict(anchor=dict(mm_s=.1, ratio_pct=30, excess_db=.2),
+                validation=[dict(mm_s=.4, ratio_pct=70, excess_db=.7, caption_db=.9)])
+    check_lab_math(data)
+    ratio, loss, alternate = check_speed(data)
+    assert ratio["model"] == pytest.approx(30)
+    assert loss["model"] == pytest.approx(.2)
+    assert loss["absolute_error"] == pytest.approx(.5)
+    assert alternate["role"] == "caption"
+    assert alternate["absolute_error"] == pytest.approx(.7)
+
+
+def test_waist_prediction_does_not_read_the_target():
+    def first(target):
+        return next(check_waist(dict(width_um=40, medium=1,
+            devices=[dict(wave_nm=1550, length_mm=1, split_pct=target)])))
+    assert first(10)["model"] == first(85)["model"]
+
+
+def test_radius_response_uses_cross_power_change():
+    row, = check_polish(dict(wave_nm=1550, r1_mm=25, r2_before_mm=25,
+                             r2_after_mm=45, estimated_gap_um=0,
+                             estimated_residual1_um=1, estimated_residual2_um=1,
+                             delta_cross_pp=5))
+    assert row["model"] == 0
+    assert row["absolute_error"] == 5

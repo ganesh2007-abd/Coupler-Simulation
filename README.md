@@ -4,6 +4,14 @@ A local optical workbench for 1×2 and 2×2 fiber couplers. Use measured dimensi
 
 **Research prototype.** Defaults are illustrative. Automated tests check the implementation. No fabricated coupler has been validated with this software.
 
+### Comparing published measurements
+
+Run `python literature_check.py local/literature-inputs.json` with a local file in the format shown in [the synthetic test fixtures](tests/test_literature_check.py). The top-level keys are `waists`, `speed` and `polish`. Each object also needs a `source` URL. The tool writes an adjacent CSV of inputs, targets, predictions and absolute errors. Measurements and generated reports stay local.
+
+* [Hernández-Arriaga et al., Figs. 3–4](https://doi.org/10.1109/JSEN.2016.2629281) provide balance points in water. The check represents the waist as two equal touching lobes, omits tapered transitions and varies grid density and waist length. Only the nominal default-grid runs count toward mean error.
+* [Shuai et al., Table 1 and Figs. 2–5](https://doi.org/10.1007/s11771-007-0050-z) provide a draw-speed comparison. One calibration row fixes κL and aggregate loss. A 1 mm equivalent length and the default wavelength are placeholders for specified κ. Speed is metadata in this model. Conflicting caption losses are reported separately for the same devices.
+* [Uematsu et al., Fig. 11](https://doi.org/10.1109/JPHOT.2023.3293657) compare aligned polished fibers. The test checks the change in cross power divided by input when one radius changes. Fixed transfer cannot reproduce radius sensitivity. This comparison leaves a 90° crossing untested.
+
 ## Start on Windows
 
 Install 64-bit Python 3.12 with the Windows Python launcher. Double-click **start.cmd** or run `.\start.cmd` in PowerShell. First launch creates a project-local virtual environment and installs NumPy and SciPy from PyPI. Subsequent runs can work offline. Open [Coupler Studio](http://127.0.0.1:8766/) if the browser does not open. Keep the console open during use and press Ctrl+C to stop. Use `.\start.cmd --port 8770` if another application occupies the port.
