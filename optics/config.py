@@ -5,6 +5,7 @@ CHOICES = {
     "method": ["fusion", "polish"], "ports": ["1×2", "2×2"],
     "launch": ["A", "B", "Coherent", "Incoherent"],
     "solver": ["Waist modes", "Specified κ"],
+    "polishModel": ["Supplied transfer", "Mode overlap"],
     "profile": ["Uniform", "Linear shoulders", "Cosine shoulders", "Custom"],
     "grid": [20, 32, 48],
     "dispersion": ["Fixed", "Silica shift"],
@@ -22,6 +23,7 @@ FIELDS = {
     "gap": (0, 0, 100, "µm"), "film": (0, 0, 100, "µm"),
     "adhesive": (1.45, 1, 3, ""), "roughness": (0, 0, 10000, "nm"),
     "cross": (10, 0, 100, "%"),
+    "scatterRate": (0, 0, 10000, "dB/µm²"),
     "radiation": (.08, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
     "other": (0, 0, 100, "dB"), "reflection": (0, 0, 100, "%"),
     "temperature": (20, -273, 3000, "°C"), "furnace": (0, 0, 4000, "°C"),
@@ -96,6 +98,11 @@ def config(params):
             raise ValueError(f"Fiber {i} needs a smaller core than cladding and a higher core index.")
     if c["ports"] == "1×2":
         c["launch"] = "A"
+    if c["method"]=="polish" and c["polishModel"]=="Mode overlap":
+        if c["curve"]:
+            raise ValueError("Clear the measured curve before choosing mode overlap.")
+        if any(c[k+"1"] != c[k+"2"] for k in ("core","ncore","nclad")):
+            raise ValueError("Mode overlap requires matched cores and indices.")
     if c["method"] == "fusion":
         if c["join"] > 1000*min(c["length1"], c["length2"]):
             raise ValueError("Join exceeds fiber length.")

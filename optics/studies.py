@@ -13,6 +13,8 @@ def axes(c):
     if c["method"] == "polish":
         if c["curve"]:
             return [c["curve"]["axis"]] + common[:-1]
+        if c["polishModel"]=="Mode overlap":
+            return list(CURVE_AXES) + common
         return ["r1","r2","angle","depth1","depth2","gap","offset","cross"] + common
     mode = ["wave","pitch","waist","medium"] if c["solver"] == "Waist modes" else ["kappa"]
     return ["join", *mode, "detune"] + common
@@ -88,7 +90,8 @@ def measurements(params, data):
         wave, power, a, b = [float(row[k]) for k in required[2:]]
         if not all(math.isfinite(v) for v in (a,b,power,wave)) or min(a,b)<0 or not 0 < a+b <= power:
             raise ValueError(f"Check meter readings for {name}. Require 0 < total output ≤ launch.")
-        fixed = c["method"]=="polish" or c["solver"]=="Specified κ"
+        overlap = c["method"]=="polish" and c["polishModel"]=="Mode overlap"
+        fixed = not overlap and (c["method"]=="polish" or c["solver"]=="Specified κ")
         if fixed and wave != c["wave"] and axis != "wave":
             raise ValueError("Use one matching wavelength for fixed transfer coefficients.")
         setup = c | dict(wave=wave,power1=power)
@@ -98,6 +101,8 @@ def measurements(params, data):
                 raise ValueError("The wave column must match wave_nm.")
         meters.append((name, group, setup, a,b))
         if group == "calibration":
+            if overlap:
+                raise ValueError("Mode overlap accepts validation rows. Choose supplied transfer to fit data.")
             if wave != c["wave"] and axis != "wave":
                 raise ValueError("Calibration rows must match the configured wavelength.")
             base = setup | dict(other=0,curve=None)
@@ -121,7 +126,7 @@ def measurements(params, data):
         points.append([pos,float(min(1,transmission)),float(min(1,coupled))])
     if axis and calibration:
         fit["curve"] = dict(axis=axis,fixed=reference(c,axis),points=points)
-    elif axis and (not c["curve"] or c["curve"]["axis"]!=axis):
+    elif axis and c["polishModel"]!="Mode overlap" and (not c["curve"] or c["curve"]["axis"]!=axis):
         raise ValueError("Provide calibration rows or load a matching response curve.")
     elif calibration:
         if c["curve"]:

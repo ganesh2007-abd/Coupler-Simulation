@@ -5,7 +5,7 @@ import numpy as np
 
 from . import VERSION
 from .config import config
-from .geometry import polished
+from .geometry import polished, polished_phase
 from .modes import lead, supermodes, silica
 
 
@@ -74,6 +74,7 @@ def simulate(params=None, *, trace=True, steps=240):
     if total <= 0:
         raise ValueError("Launch positive power on an active input.")
     fusion = c["method"] == "fusion"
+    process_db = 0.
     if fusion:
         if c["solver"] == "Waist modes":
             mode = supermodes(c["waist"], c["pitch"], c["wave"], c["nclad1"], c["medium"], c["grid"])
@@ -93,7 +94,18 @@ def simulate(params=None, *, trace=True, steps=240):
     else:
         geometry = polished(c)
         model = "Polished faces · specified forward transfer"
-        if c["curve"]:
+        if c["polishModel"] == "Mode overlap":
+            phase = polished_phase(c, geometry, leads[0])
+            geometry.update(phaseRad=phase, cross=100*np.sin(phase)**2)
+            process_db = c["scatterRate"]*(c["roughness"]/1000)**2
+            model = "Polished faces · LP01 mode overlap"
+            warnings.append("Approximate weak-guidance overlap for nearly parallel matched fibers. Layer decay ignores multiple reflections.")
+            if c["angle"] > 5:
+                warnings.append("Large crossing angle outside the near-parallel model. Near-zero forward coupling does not exclude scattering or backward power.")
+            if any(t and n>=leads[0]["neff"] for t,n in
+                   [(c["gap"],c["medium"]), (c["film"],c["adhesive"])]):
+                warnings.append("High-index layer has zero modeled evanescent decay. Leaky or film modes require a different solver.")
+        elif c["curve"]:
             axis = c["curve"]["axis"]
             xp, total_gain, coupled_gain = np.array(c["curve"]["points"]).T
             trans = np.interp(c[axis],xp,total_gain)
@@ -106,10 +118,17 @@ def simulate(params=None, *, trace=True, steps=240):
             warnings.append("Cross transfer is a supplied power fraction, not predicted from the cut. Re-measure after geometry, wavelength or polarization changes.")
         if active == "Coherent":
             warnings.append("Coherent outputs assume a symmetric quadrature phase. Power-only measurements cannot establish phase.")
-        t, r = np.sqrt(1-c["cross"]/100), 1j*np.sqrt(c["cross"]/100)
+        if "phaseRad" in geometry:
+            t, r = np.cos(phase), 1j*np.sin(phase)
+        else:
+            t, r = np.sqrt(1-c["cross"]/100), 1j*np.sqrt(c["cross"]/100)
         mats = np.array([np.eye(2), [[t, r],[r, t]]])
         z, local = None, None
 
+    if not 0 <= process_db <= 100:
+        raise ValueError("Process calibration must yield 0–100 dB of loss.")
+    if process_db:
+        geometry["processDb"] = process_db
     budget = {}
     # Centered join. Attenuation applies to unprocessed pigtails only.
     lengths = np.array([c["length1"], c["length2"]], float)
@@ -148,10 +167,13 @@ def simulate(params=None, *, trace=True, steps=240):
         guided = abs(mats @ field)**2
     output = guided[-1].copy()
     gain = 1.
-    for name, factor in [("Reflection", 1-c["reflection"]/100),
+    factors = [("Reflection", 1-c["reflection"]/100),
                          ("Radiation", 10**(-c["radiation"]/10)),
                          ("Absorption", 10**(-c["absorption"]/10)),
-                         ("Other joint loss", 10**(-c["other"]/10))]:
+               ("Other joint loss", 10**(-c["other"]/10))]
+    if process_db:
+        factors.append(("Process loss" if fusion else "Surface scattering", 10**(-process_db/10)))
+    for name, factor in factors:
         debit("joint", name, output, factor)
         output *= factor
         gain *= factor

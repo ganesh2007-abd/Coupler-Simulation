@@ -2,6 +2,8 @@
 from math import sqrt, radians, cos, sin
 
 import numpy as np
+from scipy.integrate import quad
+from scipy.special import k0e, k1e
 from scipy.spatial import ConvexHull
 
 
@@ -52,3 +54,41 @@ def polished(c):
         raise ValueError("Polished faces do not overlap. Check alignment.")
     separation = (c["clad1"]+c["clad2"])/2-c["depth1"]-c["depth2"]+c["gap"]+c["film"]
     return dict(one=one, two=two, area=area, normal=separation)
+
+
+def polished_phase(c, geometry, mode):
+    """LP01 coupling integral in µm. See Uematsu et al. (2023), Eqs. 3–9.
+
+    Finite cut lengths, angular mismatch and layer decay are approximations.
+    The parallel, index-matched limit uses the published radial kernel.
+    """
+    k = 2000*np.pi/c["wave"]
+    a = c["core1"]/2
+    u2 = (k*a)**2*(c["ncore1"]**2-mode["neff"]**2)
+    w = k*a*sqrt(max(0., mode["neff"]**2-c["nclad1"]**2))
+    if w <= 0 or u2 <= 0:
+        raise ValueError("Insufficient LP01 confinement for mode overlap.")
+    prefactor = u2/(k*c["ncore1"]*a*a*mode["v"]**2*k1e(w)**2)
+    theta = radians(c["angle"])
+    # Project the phase mismatch onto an approximate Gaussian LP01 spot.
+    v = mode["v"]
+    spot = a*(.65+1.619/v**1.5+2.879/v**6)
+    angular = -.5*(mode["beta"]*spot*sin(theta/2))**2
+    layer = 0.
+    for thickness, index in [(c["gap"],c["medium"]), (c["film"],c["adhesive"])]:
+        decay = k*sqrt(max(0., mode["neff"]**2-index**2))
+        layer += thickness*(w/a-decay)
+    radius1, radius2 = 1000*c["r1"], 1000*c["r2"]
+    limit = min(geometry[name]["span"] for name in ("one","two"))*500
+    offset = c["offset"]
+
+    def local(z):
+        height = geometry["normal"]
+        for radius in (radius1,radius2):
+            height += z*z/(radius+sqrt(max(0.,radius*radius-z*z)))
+        distance = sqrt(height**2+(z*(1-cos(theta)))**2+(offset+z*sin(theta))**2)
+        arg = w*distance/a
+        return prefactor*k0e(arg)*np.exp(2*w-arg+layer+angular)
+
+    angle, _ = quad(local, -limit, limit, points=[0], epsabs=1e-11, epsrel=1e-7)
+    return angle
