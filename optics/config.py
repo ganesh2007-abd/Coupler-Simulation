@@ -31,6 +31,7 @@ FIELDS = {
     "speedLoss": (0, -1000, 1000, "dB/(mm/s)"), "heatLoss": (0, -100, 100, "dB/°C"),
     "processLoss": (0, 0, 100, "dB"),
     "pitchRatio": (1, .001, 1, ""),
+    "lengthBias": (0, -500000, 500000, "µm"),
     "radiation": (.08, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
     "other": (0, 0, 100, "dB"), "reflection": (0, 0, 100, "%"),
     "temperature": (20, -273, 3000, "°C"), "furnace": (0, 0, 4000, "°C"),

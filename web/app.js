@@ -3,7 +3,7 @@ import {render,table} from './results.js'
 
 const schema=await api('schema')
 const defaults=schema.defaults
-Object.assign(labels,{polishModel:'Transfer model',scatterRate:'Scatter slope',thermo:'Index slope',
+Object.assign(labels,{lengthBias:'Optical length correction',polishModel:'Transfer model',scatterRate:'Scatter slope',thermo:'Index slope',
   speedRef:'Reference speed',heatRef:'Reference heat',speedGain:'κ vs speed',heatGain:'κ vs heat',
   speedLoss:'Loss vs speed',heatLoss:'Loss vs heat',processLoss:'Reference loss',pitchRatio:'Pitch / waist',gap:'Gap thickness'})
 let draft={...defaults}, last, page=0, seq=0, dirty=false
@@ -79,6 +79,7 @@ function geometryFields(c){
 function processFields(c){
   const hot=c.profile==='Hot-zone taper',fusion=c.method==='fusion'
   const slopes=fusion?section('Process calibration','controls',
+    field('lengthBias')+hint('Equivalent length changes the coupling phase, leaving measured dimensions intact. Fit on a separate reference under Lab validation. Use zero for uncalibrated runs.')+
     hint('Optional local slopes from your own runs. Zero disables a correction. κ slopes are percent changes per unit. Process loss is additional to the loss settings.')+
     fields((hot?'':'speed ')+'speedRef speedGain speedLoss furnace heatRef heatGain heatLoss processLoss')):''
   const record=fusion?(hot?'cooling':'zone duration pull cooling'):c.polishModel==='Mode overlap'?'':'roughness adhesive medium'

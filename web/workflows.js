@@ -127,6 +127,7 @@ function lab(last,apply){
     <p>${c.ports} · ${c.wave} nm · Input A only · ${last.result.model}. Use one device geometry, polarization and reference plane per data set. Keep the unused input terminated.</p>
     <p>Enter independent readings with set <b>validation</b> to test the model. In supplied-transfer or fusion mode, optional <b>calibration</b> rows at the configured wavelength fit other joint loss${c.method==='polish'?' and cross transfer':''}. Only validation rows contribute to error metrics.</p>
     <form id="workflow"><div class="tools"><button type="button" id="load">Import CSV</button><button type="button" id="template">Blank template</button></div>
+    ${c.method==='fusion'&&c.detune===0?'<p><label><input type="checkbox" name="fitLength"> Fit optical length and loss on calibration rows</label></p><p>Uses the nearest coupling phase compatible with the measured split. Verify the coupling cycle separately. The fitted length correction replaces any prior correction. Test it on a separate device.</p>':''}
     ${c.method==='polish'?'<p><b>Response curve</b> · Append a column named r1, r2 (mm), depth1, depth2, gap, film, offset (µm), angle (°), roughness or wave (nm). Mode overlap uses validation rows only. For supplied transfer, use at least two distinct calibration positions. Hold other conditions fixed. For wavelength sweeps repeat wave_nm in wave. Use the text area or import a CSV.</p>':''}
     <textarea name="data" required aria-label="Measurements CSV" rows="7" spellcheck="false">${header}\n</textarea>
     <div class="inputs">${['ID','Set','nm','Input mW','Out 1 mW','Out 2 mW'].map((n,i)=>`<label>${n}${i===1?'<select id="m1"><option>validation</option><option>calibration</option></select>':`<input id="m${i}" value="${i===2?c.wave:i===3?c.power1:''}">`}</label>`).join('')}<button type="button" id="append">Add row</button></div>
@@ -141,11 +142,12 @@ function lab(last,apply){
     area.dispatchEvent(new Event('input',{bubbles:true}))
     for(let i of [0,4,5])$('#m'+i).value=''
   }
-  connect(async({data},signal)=>{
-    const res=await api('measure',{params:c,data},signal)
+  connect(async({data,fitLength},signal)=>{
+    const res=await api('measure',{params:c,data,fit_length:!!fitLength},signal)
     if(!$('#workflow textarea'))return
     $('#analysis').innerHTML=facts([['Validation rows',res.valid],['MAE (mW)',num(res.mae,6)],['RMSE (mW)',num(res.rmse,6)],['Calibration rows',res.rows.length-res.valid]])+
-      (res.fit.curve?`<p>${res.fit.curve.points.length} calibration positions · ${labels[res.fit.curve.axis]}. Applying selects the first position if the current value lies outside the measured range. <button id="usefit">Apply curve</button></p>`:Object.keys(res.fit).length?`<p>Fitted ${Object.keys(res.fit).map(k=>labels[k]+' = '+num(res.fit[k],6)+(k==='cross'?'%':' dB')).join(' · ')} <button id="usefit">Apply fit</button></p>`:'')+
+      (res.valid?`<p>Mean absolute split error <b>${num(res.split_mae,3)} pp</b> · <b>${res.within5} of ${res.valid}</b> validation rows below 5 percentage points of error. ${res.valid-res.split_valid} undefined splits.</p>`:'')+
+      (res.fit.curve?`<p>${res.fit.curve.points.length} calibration positions · ${labels[res.fit.curve.axis]}. Applying selects the first position if the current value lies outside the measured range. <button id="usefit">Apply curve</button></p>`:Object.keys(res.fit).length?`<p>Fitted ${Object.keys(res.fit).map(k=>labels[k]+' = '+num(res.fit[k],6)+(k==='cross'?'%':k==='lengthBias'?' µm':' dB')).join(' · ')} <button id="usefit">Apply fit</button></p>`:'')+
       `<div id="measured"></div><p>Rows in CSV order. Error statistics pool both outputs on validation rows. ${esc(res.warnings.join(' '))}</p>${exports}${table(res.rows)}`
     chart($('#measured'),res.rows.map((v,i)=>[i+1,v.out1_mw,v.predicted1,v.out2_mw,v.predicted2]),['Meter 1','Model 1','Meter 2','Model 2'],'Row','Power (mW)')
     if($('#usefit'))$('#usefit').onclick=()=>{
@@ -153,7 +155,7 @@ function lab(last,apply){
       if(curve&&(params[curve.axis]<curve.points[0][0]||params[curve.axis]>curve.points.at(-1)[0]))params[curve.axis]=curve.points[0][0]
       apply(params).catch(e=>toast(e.message))
     }
-    exportResults(last,{data},res)
+    exportResults(last,{data,fit_length:!!fitLength},res)
   })
 }
 export function workflow(page,last,apply,schema){

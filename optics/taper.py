@@ -1,8 +1,27 @@
 """Local supermode integration on a symmetric exponential taper."""
 import numpy as np
+from math import asin, floor, pi, sqrt
 from scipy.interpolate import PchipInterpolator
 
 from .modes import supermodes
+
+
+def length_bias(geometry, cross_fraction):
+    """Equivalent µm on the closest nonnegative sin² branch for matched guides.
+
+    The branch assumption must be checked independently in overcoupled devices.
+    Use a reference measurement only. Never select the branch on test data.
+    """
+    k = geometry["untrimmedKappa"]
+    predicted = k*geometry["integrated"]
+    if k <= 0 or predicted <= 0 or not 0 <= cross_fraction <= 1:
+        raise ValueError("A positive modeled phase and a valid measured split are required.")
+    a = asin(sqrt(cross_fraction))
+    center = floor(predicted/pi)
+    candidates = {j*pi+sign*a for j in range(center, center+2) for sign in (-1, 1)
+                  if j*pi+sign*a >= 0}
+    closest = min(candidates, key=lambda phi: (abs(phi-predicted), phi))
+    return 1000*(closest-predicted)/k
 
 
 def process_response(c):

@@ -6,6 +6,7 @@ import numpy as np
 
 from .config import FIELDS, config, reference, CURVE_AXES
 from .engine import loss, simulate
+from .taper import length_bias
 
 
 def axes(c):
@@ -72,11 +73,13 @@ def study(params, variables, count=31, target=50, tolerance=2, max_loss=1, seed=
                 passed=sum(row["accepted"] for row in rows), seed=seed)
 
 
-def measurements(params, data):
+def measurements(params, data, fit_length=False):
     """One active input, fixed device conditions except optional fusion wavelength."""
     c = config(params)
     if c["launch"] != "A":
         raise ValueError("Use input A only for meter comparison.")
+    if fit_length and (c["method"]!="fusion" or c["detune"]):
+        raise ValueError("Fit equivalent length only for fusion with zero mismatch.")
     reader = csv.DictReader(io.StringIO(data.strip().lstrip("\ufeff")))
     required = "id,set,wave_nm,input_mw,out1_mw,out2_mw".split(",")
     if not reader.fieldnames or not set(required).issubset(reader.fieldnames):
@@ -118,6 +121,14 @@ def measurements(params, data):
                 u = a/simulate(base | dict(cross=0),trace=False)["outputs"][0]
                 v = b/simulate(base | dict(cross=100),trace=False)["outputs"][1]
                 samples.append([u+v,v])
+            elif fit_length:
+                reference_run = simulate(base | dict(lengthBias=0), trace=False)
+                geometry = reference_run["geometry"]
+                ga, gb = geometry["pathGainsA"]
+                if min(ga,gb)<=0:
+                    raise ValueError("Both output paths must have positive transmission.")
+                u, v = a/(power*ga), b/(power*gb)
+                samples.append([u+v,v])
             else:
                 predicted = sum(simulate(base,trace=False)["outputs"])
                 samples.append([(a+b)/predicted,0])
@@ -140,21 +151,31 @@ def measurements(params, data):
         fit["other"] = max(0,loss(transmission))
         if c["method"] == "polish":
             fit["cross"] = float(min(100.,100*coupled/transmission))
-    rows, errors, warnings = [], [], set()
+        elif fit_length:
+            fit["lengthBias"] = length_bias(geometry, float(coupled/transmission))
+    elif fit_length:
+        raise ValueError("Provide at least one calibration row for the length fit.")
+    rows, errors, warnings, split_errors = [], [], set(), []
     for name, group, setup, a,b in meters:
         sim = simulate(setup | fit,trace=False)
         warnings.update(sim["warnings"])
         x,y = sim["outputs"]
         if group == "validation":
             errors.extend([x-a,y-b])
+            if sim["split"] is not None:
+                split_errors.append(abs(sim["split"]-100*a/(a+b)))
         rows.append(dict(id=name,set=group,wave_nm=setup["wave"], input_mw=setup["power1"],
                          out1_mw=a,out2_mw=b, predicted1=x,predicted2=y,
                          absolute1=abs(x-a),absolute2=abs(y-b),
                          percent1=100*abs(x-a)/a if a else None, percent2=100*abs(y-b)/b if b else None,
-                         split=100*a/(a+b),il1=loss(a/setup["power1"]),il2=loss(b/setup["power1"]),
+                         split=100*a/(a+b),predicted_split=sim["split"],
+                         split_error_pp=None if sim["split"] is None else abs(sim["split"]-100*a/(a+b)),
+                         il1=loss(a/setup["power1"]),il2=loss(b/setup["power1"]),
                          excess=loss((a+b)/setup["power1"])))
         if axis:
             rows[-1][axis] = setup[axis]
     return dict(rows=rows, fit=fit, warnings=sorted(warnings), valid=len(errors)//2,
+                split_mae=float(np.mean(split_errors)) if split_errors else None,
+                split_valid=len(split_errors), within5=sum(int(e<5) for e in split_errors),
                 mae=np.mean(np.abs(errors)) if errors else None,
                 rmse=np.sqrt(np.mean(np.square(errors))) if errors else None)

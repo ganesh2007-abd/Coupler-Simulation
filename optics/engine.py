@@ -112,7 +112,21 @@ def simulate(params=None, *, trace=True, steps=240):
             effective = phase/mode["kappa"] if mode["kappa"] else 0.
         else:
             effective = float(np.trapezoid(envelope(c, np.linspace(0,c["join"],1001)), dx=c["join"]/1000))
+        untrimmed = mode["kappa"]
+        if c["lengthBias"]:
+            if c["detune"] or effective <= 0 or untrimmed <= 0:
+                raise ValueError("Optical length calibration requires zero mismatch and positive interaction.")
+            factor = 1+c["lengthBias"]/(1000*effective)
+            if factor < -1e-12:
+                raise ValueError("Optical length calibration would produce negative interaction.")
+            factor = max(0.,factor)
+            mode["kappa"] *= factor
+            if profile:
+                sample, primitive = profile
+                profile = (lambda z: factor*sample(z), lambda z: factor*primitive(z))
+            warnings.append("Calibrated equivalent length. Multiple coupling cycles can give the same split. Confirm the branch on separate devices.")
         geometry = dict(mode, integrated=effective, processScale=scale,
+                        untrimmedKappa=untrimmed, couplingPhase=mode["kappa"]*effective,
                         dimensions={key:c[key] for key in ("waist","pitch","join","transition")})
         mats, z, local = transfer(c, mode["kappa"], steps, profile)
         if trace and c["join"]*np.hypot(mode["kappa"], c["detune"]/2) > steps*pi/4:
@@ -218,6 +232,10 @@ def simulate(params=None, *, trace=True, steps=240):
                   budget=budget, residual=total-useful-sum(budget.values()),
                   matrixReal=matrix.real.tolist(), matrixImag=matrix.imag.tolist(),
                   transmission=(abs(matrix)**2).tolist(), steps=steps if fusion else None)
+    if fusion:
+        # Full transmission for hypothetical unit transfer from input A to
+        # either output. Needed even at a dark port for loss de-embedding.
+        geometry["pathGainsA"] = (before[0]*gain*after).tolist()
     if trace:
         result["flow"] = dict(launch=pin.tolist(), entry=entry.tolist(),
                               mixed=guided[-1].tolist(), exit=exit_power.tolist(),

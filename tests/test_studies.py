@@ -19,6 +19,24 @@ def test_validation_only():
     assert r["fit"] == {} and r["rows"][0]["percent2"] is None
 
 
+def test_fusion_phase_fit_deembeds_exit_losses_and_replaces_prior_bias():
+    from optics.engine import simulate
+    p = dict(solver="Specified κ", join=10, kappa=1.42, connector2=.75, bend1=.13)
+    a,b = simulate(p | dict(lengthBias=7.5, other=.23))["outputs"]
+    rows = HEADER+f"ref,calibration,1550,1,{a},{b}\n"
+    def compare(x,y):
+        return measurements(p | dict(lengthBias=-12), rows+f"test,validation,1550,1,{x},{y}", True)
+    result = compare(a,b)
+    assert result["fit"] == pytest.approx(dict(lengthBias=7.5, other=.23))
+    assert result["split_mae"] < 1e-8 and result["within5"] == result["valid"] == 1
+    assert compare(b,a)["fit"] == result["fit"]
+    assert compare(b,a)["within5"] == 0
+    with pytest.raises(ValueError,match="mismatch"):
+        measurements(p | dict(detune=.2),rows,True)
+    with pytest.raises(ValueError,match="calibration row"):
+        measurements(p,HEADER+"v,validation,1550,1,.4,.3",True)
+
+
 def test_response_curve():
     rows = HEADER.strip()+",r1\na,calibration,1550,1,.8,.1,20\nb,calibration,1550,1,.4,.3,30\nc,validation,1550,1,.6,.2,25"
     r = measurements(C,rows)
