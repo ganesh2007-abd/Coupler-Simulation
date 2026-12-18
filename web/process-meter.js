@@ -41,7 +41,7 @@ export function processMeter(c,r){
     'Coupling is the share transferred before joint and exit losses. ')+
     'Curves show estimated change from separated fibers to the finished joint. '+
     (c.method==='fusion'?'The effective length follows a prefix of the final power trace.':
-      'Transfer ramps toward the supplied or calibrated final fraction as the faces approach.')
+      'Transfer ramps toward the selected final response as the faces approach.')
   const series=model.coarse?[]:Array.from({length:181},(_,i)=>model.at(interaction(c,i/180)))
   const moveCross=trend($('#exchangeTrend'),series.map(exchange))
   const moveLoss=trend($('#lossTrend'),series.map(s=>s.excess))

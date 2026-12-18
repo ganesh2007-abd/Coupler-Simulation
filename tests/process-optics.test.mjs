@@ -59,3 +59,13 @@ test('suppresses misleading intermediate readings on unresolved traces',()=>{
   assert.equal(optics.at(.5),null)
   assert.equal(optics.at(1).split,100)
 })
+
+test('mode overlap preserves the phase sign and ramps surface loss',()=>{
+  const c={...base,method:'polish',launch:'Coherent',radiation:0}
+  const r={...result,geometry:{...result.geometry,phaseRad:Math.PI,processDb:.2},
+    flow:{...result.flow,entry:[.5,.5],launch:[.5,.5]}}
+  const optics=processOptics(c,r)
+  near(optics.at(.25).mixed[1],1)
+  near(optics.at(.75).mixed[1],0)
+  near(optics.at(.75).excess,.15)
+})

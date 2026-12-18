@@ -213,7 +213,7 @@ export function jointScene(c,r,colors){
     },
     note(){
       return (layers.spread?'Exploded view · ':'')+(fused?'Illustrative cores · Cladding-guided waist':
-        (c.curve?'Calibrated':'Supplied')+' transfer · '+num(r.geometry.normal)+' µm normal spacing')
+        (c.curve?'Calibrated transfer':c.polishModel)+' · '+num(r.geometry.normal)+' µm normal spacing')
     }
   }
 }

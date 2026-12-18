@@ -54,7 +54,7 @@ const input=(key,label,value,min=0,max=100,step='any')=>`<label>${label}<input t
 function study(last,apply,schema){
   const c=last.params, fusion=c.method==='fusion'
   const curve=!fusion&&c.curve
-  const vars=(fusion?['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),'detune']:curve?[curve.axis]:['angle','r1','r2','depth1','depth2','offset','gap','cross']).concat(['length1','length2','radiation','bend1','connector2'],curve?[]:['other'])
+  const vars=(fusion?[...(c.profile==='Hot-zone taper'?['wave','medium','zone','pull','pitchRatio','duration']:['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),...(c.profile==='Exponential taper'?['transition']:[])]),'detune','speed','temperature','furnace']:curve?[curve.axis]:['angle','r1','r2','depth1','depth2','offset','gap',...(c.polishModel==='Mode overlap'?['film','wave','roughness']:['cross'])]).concat(['length1','length2','radiation','bend1','connector2'],curve?[]:['other'])
   const label=k=>labels[k]+' ('+(schema.fields[k][3]||'index')+')'
   const axis=(id,optional)=>`<div class="inputs"><label>${optional?'Second variable':'First variable'}<select name="${id}">${optional?'<option value="">None</option>':''}${vars.map(k=>`<option value="${k}">${label(k)}</option>`).join('')}</select></label><div id="${id}bounds" class="inputs"></div></div>`
   $('#view').innerHTML=`<article class="panel"><h2>${icon('studies')}Parameter study</h2>
@@ -125,9 +125,9 @@ function lab(last,apply){
   const header='id,set,wave_nm,input_mw,out1_mw,out2_mw'
   $('#view').innerHTML=`<article class="panel"><h2>${icon('lab')}Compare power meter readings</h2>
     <p>${c.ports} · ${c.wave} nm · Input A only · ${last.result.model}. Use one device geometry, polarization and reference plane per data set. Keep the unused input terminated.</p>
-    <p>Enter independent readings with set <b>validation</b> to test the model. Optional <b>calibration</b> rows at the configured wavelength fit other joint loss${c.method==='polish'?' and cross transfer':''}. Only validation rows contribute to error metrics.</p>
+    <p>Enter independent readings with set <b>validation</b> to test the model. In supplied-transfer or fusion mode, optional <b>calibration</b> rows at the configured wavelength fit other joint loss${c.method==='polish'?' and cross transfer':''}. Only validation rows contribute to error metrics.</p>
     <form id="workflow"><div class="tools"><button type="button" id="load">Import CSV</button><button type="button" id="template">Blank template</button></div>
-    ${c.method==='polish'?'<p><b>Response curve</b> · Append a column named r1, r2 (mm), depth1, depth2, gap, film, offset (µm), angle (°), roughness or wave (nm). Supply at least two distinct calibration positions. Hold other conditions fixed. For wavelength sweeps repeat wave_nm in wave. Use the text area or import a CSV.</p>':''}
+    ${c.method==='polish'?'<p><b>Response curve</b> · Append a column named r1, r2 (mm), depth1, depth2, gap, film, offset (µm), angle (°), roughness or wave (nm). Mode overlap uses validation rows only. For supplied transfer, use at least two distinct calibration positions. Hold other conditions fixed. For wavelength sweeps repeat wave_nm in wave. Use the text area or import a CSV.</p>':''}
     <textarea name="data" required aria-label="Measurements CSV" rows="7" spellcheck="false">${header}\n</textarea>
     <div class="inputs">${['ID','Set','nm','Input mW','Out 1 mW','Out 2 mW'].map((n,i)=>`<label>${n}${i===1?'<select id="m1"><option>validation</option><option>calibration</option></select>':`<input id="m${i}" value="${i===2?c.wave:i===3?c.power1:''}">`}</label>`).join('')}<button type="button" id="append">Add row</button></div>
     ${buttons('Compare readings')}</article>`

@@ -62,7 +62,7 @@ function crossing(c,r,colors){
   const shift=parallel?Math.sign(dx)*54:0
   s+=label(500-dx-shift,y2-dy+(parallel?5:-32),left,colors[1])
   s+=label(500+dx+shift,y2+dy+(parallel?5:42),'Out 2',colors[1])
-  s+=label(84,42,`${num(c.angle)}° · ${c.curve?'Calibrated curve':'Supplied transfer'}`,'#c3d6ef','start')
+  s+=label(84,42,`${num(c.angle)}° · ${c.curve?'Calibrated curve':c.polishModel}`,'#c3d6ef','start')
   s+=label(84,255,`Normal spacing  ${num(r.geometry.normal)} µm`,'#c3d6ef','start')
   s+=`<circle cx="500" cy="144" r="${parallel?46:34}" fill="#90edff" fill-opacity=".1" stroke="#92d6ff" stroke-dasharray="4 4"/>`
   return s

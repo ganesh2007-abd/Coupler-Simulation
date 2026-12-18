@@ -23,9 +23,11 @@ function traceAt(trace,f){
 // phase for a coherent dual launch. A curve supplies the endpoint only.
 function crossed(c,r,f){
   const [a,b]=r.flow.entry
-  const cross=clamp(f*(r.geometry.cross??c.cross)/100)
+  const phase=r.geometry.phaseRad
+  const cross=phase==null?clamp(f*(r.geometry.cross??c.cross)/100):Math.sin(f*phase)**2
+  const product=phase==null?Math.sqrt(cross*(1-cross)):Math.sin(f*phase)*Math.cos(f*phase)
   const interference=c.launch==='Coherent'
-    ? 2*Math.sqrt(a*b*cross*(1-cross))*Math.sin(c.phase*Math.PI/180) : 0
+    ? 2*Math.sqrt(a*b)*product*Math.sin(c.phase*Math.PI/180) : 0
   const first=Math.max(0,Math.min(a+b,mix(a,b,cross)-interference))
   return [first,a+b-first]
 }
@@ -34,7 +36,7 @@ export function processOptics(c,r){
   const {entry,launch}=r.flow
   const fusion=c.method==='fusion'
   const coarse=fusion&&r.warnings.some(w=>w.includes('Axial sampling'))
-  const other=r.geometry.other??c.other
+  const other=(r.geometry.other??c.other)+(r.geometry.processDb??0)
   // Fixed lead allowances on either side, including an initially dark
   // channel. Inferring gain from output/exit would fail for a dark port.
   const leadGain=[1,2].map(i=>{

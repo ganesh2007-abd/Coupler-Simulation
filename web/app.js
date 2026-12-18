@@ -3,6 +3,9 @@ import {render,table} from './results.js'
 
 const schema=await api('schema')
 const defaults=schema.defaults
+Object.assign(labels,{polishModel:'Transfer model',scatterRate:'Scatter slope',thermo:'Index slope',
+  speedRef:'Reference speed',heatRef:'Reference heat',speedGain:'κ vs speed',heatGain:'κ vs heat',
+  speedLoss:'Loss vs speed',heatLoss:'Loss vs heat',processLoss:'Reference loss',pitchRatio:'Pitch / waist',gap:'Gap thickness'})
 let draft={...defaults}, last, page=0, seq=0, dirty=false
 let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
 const pages=['Simulator','Design studies','Lab validation','Saved runs']
@@ -49,20 +52,51 @@ function section(name,key,content){
 }
 const hint=s=>`<p class="hint">${s}</p>`
 const fields=keys=>keys.split(' ').map(field).join('')
+function geometryFields(c){
+  if(c.method==='polish'){
+    const overlap=c.polishModel==='Mode overlap'
+    const transfer=c.curve?hint('Measured curve · '+labels[c.curve.axis]+' from '+c.curve.points[0][0]+' to '+c.curve.points.at(-1)[0]+'. Replaces cross transfer and other joint loss.')+
+      '<button type="button" id="clearcurve">Clear response curve</button>':
+      field('polishModel')+(overlap?
+        hint('LP01 estimate for matched fibers near parallel. A 90° crossing needs measured transfer for quantitative use.'):
+        hint('Set transfer from measurements. The 10% default is illustrative.')+field('cross'))
+    return section('Polished joint','polish',transfer+fields('r1 r2 depth1 depth2 angle offset gap film')+
+      (overlap?fields('medium adhesive roughness scatterRate')+hint('Use the surrounding index for the gap. Surface loss equals scatter slope × RMS roughness² in µm. Enter a measured slope.'):''))
+  }
+  const hot=c.profile==='Hot-zone taper'
+  let input=field('profile')
+  if(hot){
+    input+=fields('zone pull speed duration pitchRatio')+
+      hint('Constant hot zone. Pull distance overrides speed × time. Diameter, pitch and total length are calculated.')
+  }else{
+    input+=fields('join waist pitch')
+    if(c.profile==='Custom')input+=field('custom')
+    else if(c.profile!=='Uniform')input+=field('transition')
+    if(c.profile==='Exponential taper')input+=hint('Fusion length includes both shoulders. Each side tapers from full cladding to the waist. Uses waist modes.')
+  }
+  return section('Fusion geometry','fusion',input)
+}
+function processFields(c){
+  const hot=c.profile==='Hot-zone taper',fusion=c.method==='fusion'
+  const slopes=fusion?section('Process calibration','controls',
+    hint('Optional local slopes from your own runs. Zero disables a correction. κ slopes are percent changes per unit. Process loss is additional to the loss settings.')+
+    fields((hot?'':'speed ')+'speedRef speedGain speedLoss furnace heatRef heatGain heatLoss processLoss')):''
+  const record=fusion?(hot?'cooling':'zone duration pull cooling'):c.polishModel==='Mode overlap'?'':'roughness adhesive medium'
+  return slopes+section('Process record','file',fields('temperature thermo')+
+    hint('Index slope shifts both glass indices from 20 °C. The fields below are for lab records only.')+
+    fields('material polarization notes')+(record?fields(record):''))
+}
 function controls(){
   let c=draft,f=c.method==='fusion',dual=c.ports==='2×2',waist=c.solver==='Waist modes'
   if(!dual)c.launch='A'
   $('#controls').innerHTML=`<div class="config"><label>Coupler type</label>${segment('ports',['1×2','2×2'])}<label>Fabrication method</label>${segment('method',['fusion','polish'])}</div>`+
     section('Optical source','source',field('wave')+segment('wave',[850,1310,1490,1550,1625])+(dual?field('launch'):'')+
       (c.launch==='B'?'':field('power1'))+(c.launch==='A'?'':field('power2'))+(c.launch==='Coherent'?field('phase'):'') )+
-    (f?section('Fusion geometry','fusion',fields('join waist pitch')+field('profile')+
-      (c.profile==='Custom'?field('custom'):c.profile!=='Uniform'?field('transition'):'')):
-      section('Polished joint','polish',(c.curve?hint('Measured curve · '+labels[c.curve.axis]+' from '+c.curve.points[0][0]+' to '+c.curve.points.at(-1)[0]+'. Replaces cross transfer and other joint loss.')+'<button type="button" id="clearcurve">Clear response curve</button>':hint('Set transfer from measurements. The 10% default is illustrative. Radii describe curved polishing blocks.')+field('cross'))+fields('r1 r2 depth1 depth2 angle offset gap film')))+
+    geometryFields(c)+
     section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 dispersion ncore1 ncore2 nclad1 nclad2')+hint(c.dispersion==='Fixed'?'Step-index leads. Indices remain fixed in wavelength sweeps.':'Enter both indices at 1550 nm. Applies the change in fused silica index at 20 °C to both.'))+
     section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
     (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
-    section('Process record','file',hint('For your lab record only. These fields do not change optical predictions. Zero means unspecified for process settings.')+
-      fields('material polarization temperature '+(f?'furnace zone duration speed pull cooling':'roughness adhesive medium')+' notes'))
+    processFields(c)
   if($('#clearcurve'))$('#clearcurve').onclick=()=>{draft.curve=null;controls();run()}
   all('[data-unit]').forEach(el=>el.onchange=()=>{
     displayUnits[el.dataset.unit]=el.value
@@ -94,6 +128,8 @@ $('#controls').oninput=e=>{
   if(!k)return
   draft[k]=schema.fields[k]?el.value===''?null:converted(k,Number(el.value),true):k==='grid'?Number(el.value):el.value
   if(k==='wave')all('[data-key="wave"]').forEach(b=>b.classList.toggle('active',draft.wave===+b.dataset.value))
+  if(k==='profile'&&el.value.endsWith('taper'))draft.solver='Waist modes'
+  if(k==='solver'&&el.value==='Specified κ'&&draft.profile.endsWith('taper'))draft.profile='Uniform'
   changed()
   if(el.tagName==='SELECT'){controls();run()}
 }
@@ -129,7 +165,7 @@ function show(i,restart=false){
   if(!last||dirty){toast('Run the simulation with your changes first.');return}
   page=i
   $('#title').textContent=titles[i]
-  status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':'Supplied transfer'):'Calculated'):'',i===0)
+  status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':last.params.polishModel):'Calculated'):'',i===0)
   all('nav button').forEach((n,j)=>n.classList.toggle('active',i===j))
   $('#view').innerHTML=''
   $('main').scrollTop=0
@@ -183,8 +219,8 @@ $('#export').onclick=()=>{
   }
 }
 $('#guide').onclick=()=>modal('Using Coupler Studio',`<p>Start with the example, replace dimensions and loss allowances, then select <b>Run simulation</b>. Open Design studies for sweeps or Lab validation for measurements.</p>
-<h3>Fused taper</h3><p>Enter the active join length, individual waist lobe diameter and center spacing. The symmetric scalar solver estimates κ from even and odd modes. Use specified κ for externally characterized or asymmetric devices. Δβ is the differential propagation constant in the join. The furnace record is metadata.</p>
-<h3>Side-polished joint</h3><p>r₁ and r₂ are longitudinal bend radii. Depth is measured from the outer surface. Projected overlap is geometric. Enter a measured cross fraction or fit one in Lab validation. The software cannot predict scattering from cut dimensions.</p>
+<h3>Fused taper</h3><p>Enter the active join length, individual waist lobe diameter and center spacing. The symmetric scalar solver estimates κ from even and odd modes. Use specified κ for externally characterized or asymmetric devices. Δβ is the differential propagation constant in the join. Exponential taper solves both transitions. Hot-zone taper estimates dimensions using a constant heated length. Furnace temperature and speed corrections need calibrated slopes.</p>
+<h3>Side-polished joint</h3><p>r₁ and r₂ are longitudinal bend radii. Depth is measured from the outer surface. Projected overlap is geometric. Enter a measured cross fraction or fit one in Lab validation. Mode overlap estimates forward exchange for near-parallel matched guides. The scatter slope must come from measurements.</p>
 <h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. The relative phase is specified at the join. Output 1 follows fiber 1. The split normalizes useful output only. Insertion loss uses the launched power for a single active input. Losses are allowances, with reflection specified at the joint and no modeled return path.</p>
 <p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)
 controls()
