@@ -1,5 +1,6 @@
 import {$,all,icon,labels,api,esc,modal,toast,csv,download,upload,num} from './shared.js'
 import {render,table} from './results.js'
+import {formulas} from './formulas.js'
 
 const schema=await api('schema')
 const defaults=schema.defaults
@@ -8,7 +9,7 @@ Object.assign(labels,{lengthBias:'Optical length correction',polishModel:'Transf
   speedLoss:'Loss vs speed',heatLoss:'Loss vs heat',processLoss:'Reference loss',pitchRatio:'Pitch / waist',gap:'Gap thickness'})
 let draft={...defaults}, last, page=0, seq=0, dirty=false
 let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
-const pages=['Simulator','Design studies','Lab validation','Saved runs']
+const pages=['Simulator','Design studies','Lab validation','Saved runs','Formulas']
 const titles=['Simulation workspace',...pages.slice(1)]
 const tips={pitch:'Center-to-center spacing of the two glass lobes at the waist',waist:'Diameter of each reduced glass lobe',join:'Total optically active joining distance, including shoulders',cross:'Power transferred to the other channel at the joint, before output leads',phase:'B relative to A at the start of the joint',reflection:'Measured or assumed fraction leaving the forward pair',detune:'Specified differential propagation constant in the interaction region',medium:'Index of the surrounding medium',grid:'Transverse finite-difference grid resolution',profile:'Axial envelope of the coupling coefficient',r1:'Longitudinal curvature radius of fiber 1 on its block',r2:'Longitudinal curvature radius of fiber 2 on its block'}
 const names={fusion:'Fused taper',polish:'Side-polished'}
@@ -34,7 +35,7 @@ for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',ex
   const el=$('#'+key)
   el.innerHTML=button(id,el.textContent)
 }
-$('#nav').innerHTML=pages.map((name,i)=>`<button>${button(['sim','studies','lab','saved'][i],name)}</button>`).join('')
+$('#nav').innerHTML=pages.map((name,i)=>`<button>${button(['sim','studies','lab','saved','formulas'][i],name)}</button>`).join('')
 all('nav button').forEach((b,i)=>b.onclick=()=>show(i))
 $('#close').onclick=()=>$('dialog').close()
 function field(k){
@@ -103,7 +104,7 @@ function controls(){
     displayUnits[el.dataset.unit]=el.value
     controls()
   })
-  all('details').forEach(el=>el.ontoggle=()=>{const n=el.querySelector('summary').textContent;if(el.open)opened.add(n);else opened.delete(n)})
+  all('#controls details').forEach(el=>el.ontoggle=()=>{const n=el.querySelector('summary').textContent;if(el.open)opened.add(n);else opened.delete(n)})
   all('[data-key]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.key
     if(k==='wave')delete displayUnits.wave
@@ -148,8 +149,8 @@ async function run(restart=false){
     $('#save').disabled=$('#export').disabled=false
     $('#view').classList.remove('stale')
     $('#view').inert=false
-    show(0,restart)
-    if(restart&&matchMedia('(max-width:800px)').matches)$('#geometry').scrollIntoView({block:'start'})
+    show(page===4?4:0,restart)
+    if(restart&&matchMedia('(max-width:800px)').matches)$(page===4?'#formulas':'#geometry').scrollIntoView({block:'start'})
   }catch(e){
     if(current!==seq)return
     status('Check inputs')
@@ -167,11 +168,15 @@ function show(i,restart=false){
   page=i
   $('#title').textContent=titles[i]
   status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':last.params.polishModel):'Calculated'):'',i===0)
-  all('nav button').forEach((n,j)=>n.classList.toggle('active',i===j))
+  all('nav button').forEach((n,j)=>{
+    n.classList.toggle('active',i===j)
+    n.setAttribute('aria-current',i===j?'page':'false')
+  })
   $('#view').innerHTML=''
   $('main').scrollTop=0
   if(!i)render(last.params,last.result,restart)
   if(i===3)saved()
+  if(i===4)formulas(last.params,last.result)
   if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
 }
 const key='coupler-studio-runs'

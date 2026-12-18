@@ -127,6 +127,22 @@ def check(page):
     click("#run")
     ready()
     assert "10.000 mW" in page.inner_text("#geometry")
+
+    def check_formulas(expected):
+        powers = [page.inner_text(f".port{i} strong") for i in range(2)]
+        click('nav button:has-text("Formulas")')
+        assert loc(".eq-port strong").all_inner_texts() == powers
+        assert expected in page.inner_text(".eq-power")
+        assert loc(".eq-grid b").count() == 6
+
+    check_formulas("10 ×")
+    click('.eq-reference summary:has-text("Fused taper")')
+    assert "sin²" in page.inner_text(".eq-reference")
+    page.fill('[name="power1"]', "0")
+    click("#run")
+    page.wait_for_selector("#view:not(.stale) #formulas")
+    assert "1 ×" in page.inner_text(".eq-power")
+    click('nav button:has-text("Simulator")')
     click("#reset")
     ready()
     page.select_option('[name="profile"]', "Exponential taper")
@@ -149,9 +165,15 @@ def check(page):
     assert "13 mm" in page.inner_text("#view")
     click('[data-value="polish"]')
     ready()
+    check_formulas("1×2 · Side-polished")
+    assert all(float(value.split()[0]) > 0 for value in loc(".eq-port strong").all_inner_texts())
+    click('nav button:has-text("Simulator")')
     page.select_option('[name="polishModel"]', "Mode overlap")
     ready()
     assert "outside the near-parallel model" in page.inner_text("#view")
+    check_formulas("Side-polished")
+    click('.eq-reference summary:has-text("Side-polished")')
+    assert "Three-port loss" in page.inner_text(".eq-reference")
     click("nav button:nth-child(3)")
     click("#crossingLab")
     page.fill("textarea","psi_deg,cross_sum_au\n0,1\n90,.6\n45,.8")
@@ -164,6 +186,8 @@ def check(page):
     click("#run")
     ready()
     assert "LP01 mode overlap" in page.inner_text("#view")
+    check_formulas("Side-polished")
+    click('nav button:has-text("Simulator")')
     click("#reset")
     ready()
     for view in ["Side","Section","3D","Top"]:
@@ -175,6 +199,10 @@ def check(page):
     page.fill('[name="phase"]', "90")
     assert page.is_disabled("#save")
     click("#run")
+    ready()
+    check_formulas("φ 90°")
+    assert "Single input only" in page.inner_text(".eq-grid")
+    click('nav button:has-text("Simulator")')
     ready()
     # Manufacturing is independent of the optical playback. Exercise
     # the fused sequence in full screen, then change method in place.
@@ -261,6 +289,15 @@ def check(page):
     click("#focusJoint")
     click('[data-view="Top"]')
     assert "Projected overlap" in page.inner_text("#view")
+    check_formulas("2×2 · Side-polished")
+    assert "φ 90°" in page.inner_text(".eq-power")
+    click('.eq-reference summary:has-text("Side-polished")')
+    desktop = page.viewport_size
+    page.set_viewport_size(dict(width=390,height=800))
+    assert loc("#formulas").evaluate("el=>el.scrollWidth<=el.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.set_viewport_size(desktop)
+    click('nav button:has-text("Simulator")')
     page.fill('[name="depth1"]', "61")
     click("#run")
     page.wait_for_selector("#alert")

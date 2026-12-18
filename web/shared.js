@@ -4,6 +4,7 @@ export const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
 export const num=(x,d=3)=>x==null?'—':Math.abs(x)>0 && Math.abs(x)<10**(-d)?x.toExponential(2):(+x.toFixed(d)).toString()
 export const fixed=(x,d=3)=>x==null?'—':x!==0 && Math.abs(x)<10**(-d)?x.toExponential(2):x.toFixed(d)
 export const icons={
+  formulas:'M19 7V4H5l8 8-8 8h14v-3',
   sim:'M2 12h5l3-9 4 18 3-9h5',
   studies:'M4 3v17h17 M8 15l4-5 4 2 5-7',
   lab:'M9 3h6 M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3 M8 15h8',
