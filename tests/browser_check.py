@@ -20,6 +20,23 @@ def check(page):
         assert page.is_visible("#drawing")
 
     ready()
+    # Exercise the optional measured joint allowance in the loss callouts.
+    click('#controls summary:has-text("Measured loss allowances")')
+    page.fill('[name="radiation"]', "0.08")
+    click("#run")
+    ready()
+    click('#controls summary:has-text("Fiber loss geometry")')
+    baseline = float(page.inner_text(".port0 strong").split()[0])
+    page.fill('[name="bendRadius1"]', "15")
+    page.fill('[name="bendTurns1"]', "2")
+    click("#run")
+    ready()
+    assert "Ideal step-index LP01 macrobend estimate" in page.inner_text("#view")
+    assert float(page.inner_text(".port0 strong").split()[0]) < baseline
+    page.fill('[name="bendRadius1"]', "0")
+    page.fill('[name="bendTurns1"]', "0")
+    click("#run")
+    ready()
     def seek(pos):
         loc("#position").evaluate("""(el,p)=>{
             el.value=p
@@ -221,6 +238,11 @@ def check(page):
     assert "Single input only" in page.inner_text("#worked")
     click('nav button:has-text("Simulator")')
     ready()
+    if not page.is_visible('[name="radiation"]'):
+        click('#controls summary:has-text("Measured loss allowances")')
+    page.fill('[name="radiation"]', "0.08")
+    click("#run")
+    ready()
     # Manufacturing is independent of the optical playback. Exercise
     # the fused sequence in full screen, then change method in place.
     def process_seek(pos):
@@ -235,7 +257,10 @@ def check(page):
         assert page.inner_text("#processLoss").split()[0]==page.inner_text(".metrics article:last-child strong").split()[0]
 
     click("#manufacture")
-    page.wait_for_function("Number(document.querySelector('#processPosition').value)>15")
+    deadline = monotonic()+5
+    while int(page.input_value("#processPosition")) <= 15:
+        assert monotonic()<deadline, "Manufacturing playback did not advance"
+        page.wait_for_timeout(40)
     click("#playProcess")
     assert not page.is_visible("#light")
     assert page.is_visible("#processCanvas")
@@ -299,7 +324,10 @@ def check(page):
     assert "90°" in page.inner_text("#processDimensions")
     assert page.is_disabled("#nextStep")
     click("#replayProcess")
-    page.wait_for_function("Number(document.querySelector('#processPosition').value)<900")
+    deadline = monotonic()+5
+    while int(page.input_value("#processPosition")) >= 900:
+        assert monotonic()<deadline, "Manufacturing replay did not restart"
+        page.wait_for_timeout(40)
     click("#inspectAssembly")
     assert page.is_visible("#layers") and page.is_visible("#light")
     assert not page.is_visible("#processCanvas")
@@ -377,7 +405,8 @@ def check(page):
     ready()
     click("#reset")
     ready()
-    click('summary:has-text("Loss settings")')
+    if not page.is_visible('[name="reflection"]'):
+        click('summary:has-text("Measured loss allowances")')
     page.fill('[name="reflection"]',"100")
     click("#run")
     ready()

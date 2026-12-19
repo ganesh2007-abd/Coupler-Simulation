@@ -8,6 +8,7 @@ from .config import config
 from .geometry import polished, polished_phase
 from .modes import lead, supermodes, silica
 from .taper import process_response, taper_profile
+from .losses import macrobend
 
 
 def loss(ratio):
@@ -178,10 +179,26 @@ def simulate(params=None, *, trace=True, steps=240):
     # Centered join. Attenuation applies to unprocessed pigtails only.
     lengths = np.array([c["length1"], c["length2"]], float)
     lengths -= c["join"]/1000 if fusion else np.array([geometry["one"]["span"], geometry["two"]["span"]])/1000
+    for j, i in enumerate("12"):
+        radius, turns = c["bendRadius"+i], c["bendTurns"+i]
+        if bool(radius) != bool(turns):
+            raise ValueError("Enter both bend radius and turns, or set both to zero.")
+        if turns and 2*pi*radius*turns/1000 > lengths[j] + 1e-12:
+            raise ValueError("Bent length exceeds the unprocessed fiber length.")
+        if turns and radius < c["clad"+i]*0.01:
+            raise ValueError("Bend radius is too small for the macrobend approximation.")
+    bend_details = [
+        macrobend(c["core"+i], c["ncore"+i], c["nclad"+i], c["wave"],
+                  leads[int(i)-1]["neff"], c["bendRadius"+i], c["bendTurns"+i])
+        for i in "12"
+    ]
+    bend_estimates = np.array([item["lossDb"] for item in bend_details])
+    if np.any(bend_estimates):
+        warnings.append("Ideal step-index LP01 macrobend estimate. Coating, stress, trenches and microbends are omitted; compare with measured bend-loss data.")
     paths = {
         "Fiber attenuation": lengths*np.array([c["atten1"],c["atten2"]])/1000,
         "Connectors": np.array([c["connector1"], c["connector2"]]),
-        "Bending": np.array([c["bend1"], c["bend2"]]),
+        "Bending": bend_estimates + np.array([c["bend1"], c["bend2"]]),
     }
 
     # Retain the same per-channel debits for the diagram and the global
@@ -242,6 +259,8 @@ def simulate(params=None, *, trace=True, steps=240):
         # either output. Needed even at a dark port for loss de-embedding.
         geometry["pathGainsA"] = (before[0]*gain*after).tolist()
     if trace:
+        result["bendLoss"] = bend_estimates.tolist()
+        result["bendDetails"] = bend_details
         # Record the actual lossless joint, even for dark inputs and total
         # reflection where dividing external powers cannot recover it.
         result["flow"] = dict(launch=pin.tolist(), entry=entry.tolist(),

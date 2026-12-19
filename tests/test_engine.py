@@ -121,3 +121,19 @@ def test_flow_distinguishes_transfer_from_loss():
     np.testing.assert_allclose(flow["exit"],[.5,.5])
     assert all(sum(v)==0 for d in flow["losses"].values() for v in d.values())
     assert simulate(IDEAL | dict(reflection=100))["flow"]["exit"] == [0,0]
+
+
+def test_macrobend_geometry_and_loss_accounting():
+    params = dict(bendRadius1=15, bendTurns1=2, bend1=0)
+    bent = simulate(params)
+    straight = simulate(dict(bend1=0))
+    assert bent["bendLoss"][0] > 0
+    assert bent["bendDetails"][0]["bentLengthMm"] == pytest.approx(2*np.pi*15*2)
+    assert bent["outputs"][0] < straight["outputs"][0]
+    assert simulate(params | dict(bendRadius1=20))["bendLoss"][0] < bent["bendLoss"][0]
+    assert simulate(params | dict(bendTurns1=1))["bendLoss"][0] == pytest.approx(bent["bendLoss"][0]/2)
+    assert abs(bent["residual"]) < 1e-10
+    with pytest.raises(ValueError, match="both bend radius and turns"):
+        simulate(dict(bendRadius1=15))
+    with pytest.raises(ValueError, match="Bent length exceeds"):
+        simulate(dict(bendRadius1=100, bendTurns1=2))

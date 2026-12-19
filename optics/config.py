@@ -32,7 +32,7 @@ FIELDS = {
     "processLoss": (0, 0, 100, "dB"),
     "pitchRatio": (1, .001, 1, ""),
     "lengthBias": (0, -500000, 500000, "µm"),
-    "radiation": (.08, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
+    "radiation": (0, 0, 100, "dB"), "absorption": (0, 0, 100, "dB"),
     "other": (0, 0, 100, "dB"), "reflection": (0, 0, 100, "%"),
     "temperature": (20, -273, 3000, "°C"), "furnace": (0, 0, 4000, "°C"),
     "duration": (0, 0, 86400, "s"), "zone": (0, 0, 500, "mm"),
@@ -44,7 +44,9 @@ for i in "12":
         "length": (1, .00001, 100000, "m"), "core": (8.2, .1, 1000, "µm"),
         "clad": (125, 1, 2000, "µm"), "ncore": (1.449, 1, 3, ""),
         "nclad": (1.444, 1, 3, ""), "atten": (.2, 0, 100, "dB/km"),
-        "connector": (.1, 0, 100, "dB"), "bend": (0, 0, 100, "dB"),
+        "connector": (0, 0, 100, "dB"), "bend": (0, 0, 100, "dB"),
+        "bendRadius": (0, 0, 10000, "mm"),
+        "bendTurns": (0, 0, 1000, "turns"),
         "r": (25, .1, 10000, "mm"), "depth": (57, .001, 1000, "µm"),
     }.items():
         FIELDS[key+i] = spec

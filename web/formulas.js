@@ -53,6 +53,7 @@ const transfer=[
   ['Incoherent inputs','Pⱼ = T<sub>jA</sub> P<sub>A</sub> + T<sub>jB</sub> P<sub>B</sub>'],
   ['Coherent inputs','Pⱼ = |M<sub>jA</sub> √P<sub>A</sub> + M<sub>jB</sub> √P<sub>B</sub> e<sup>iφ</sup>|² &nbsp; · &nbsp; Mⱼₖ = √(G gₖ gⱼ) Uⱼₖ'],
   ['Fiber loss · dB','Dₖ = αₖ ℓₖ + D<sub>connector,k</sub> + D<sub>bend,k</sub> &nbsp; · &nbsp; ℓₖ = unprocessed length in km'],
+  ['Ideal macrobend','L<sub>b</sub> = 2π R N &nbsp; · &nbsp; D<sub>bend</sub> = (10 / ln 10) γ L<sub>b</sub> &nbsp; · &nbsp; γ from LP₀₁ step-index bend model'],
   ['One lead per side','gₖ = 10<sup>−Dₖ / 20</sup>'],
   ['Joint loss · dB','D = D<sub>radiation</sub> + D<sub>absorption</sub> + D<sub>other</sub> + D<sub>process</sub>'],
   ['Joint transmission','G = (1 − R / 100) 10<sup>−D / 10</sup> &nbsp; · &nbsp; R = reflection in %'],

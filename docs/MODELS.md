@@ -81,12 +81,13 @@ After mixing, remove the specified reflection fraction, then apply radiation, ab
 | Entry | What to supply |
 |---|---|
 | Fiber attenuation | Measured dB/km at wavelength. Includes ordinary absorption and Rayleigh scattering if already in the specification. |
-| Connectors, bending | Full-length totals per fiber in dB, including splices or bend losses only once. |
+| Macrobending | Enter each lead's bend radius at its fiber axis and number of full turns. The ideal step-index LP01 estimate uses the lead's wavelength, diameter and refractive indices. The bent length is 2πRN and the bend loss is (10/ln 10)γ times that length. γ follows the Sakai-Kimura approximation with the calculated cladding power fraction; see [OptiFiber's documented equation](https://optiwave.com/wp-content/uploads/2014/08/fiber-cad.pdf#page=65). This is an uncoated, smooth-bend estimate, not a universal bend-loss specification. |
+| Connectors, additional bending | Optional measured full-length allowances per fiber in dB. Additional bending is added to the calculated macrobend term, so avoid counting it twice. |
 | Reflection | Known aggregate fraction, in percent. Zero means omitted. |
 | Radiation, absorption | Additional joint terms in dB if separately characterized. |
 | Other joint loss | Residual measured insertion penalty after all other terms, not an extra copy of total excess loss. |
 
-Roughness, adhesive, tilt, gaps, macro/microbends, stress, mode mismatch, nonadiabatic conversion, cladding modes and defects do not have independent predictive loss equations here. Capture their net effect once through measurements, or leave them unresolved. Inputs such as roughness are records unless used as the axis of a measured curve.
+Roughness, adhesive, tilt, gaps, microbends, stress, mode mismatch, nonadiabatic conversion, cladding modes and defects do not have independent predictive loss equations here. The macrobend approximation omits coating, stress, trench-assisted profiles and microbends. [ITU-T G.657](https://www.itu.int/epublications/publication/itu-t-g-657-2024-08-characteristics-of-a-bending-loss-insensitive-single-mode-optical-fibre-and-cable) states that no generally applicable bend-loss model describes all fibers from bend radius alone. Compare the calculated bend penalty with manufacturer data at the same radius, turns and wavelength. Capture unresolved loss once through measurements. Inputs such as roughness are records unless used as the axis of a measured curve.
 
 For launched power P and useful outputs A,B, split = 100 A/(A+B), efficiency = 100(A+B)/P, excess loss = −10 log₁₀((A+B)/P), IL = −10 log₁₀(Pout/P) for one excited input, imbalance = 10 log₁₀(max(A,B)/min(A,B)). Undefined or nonfinite log results use null in JSON. Residual = P − A − B − sum of debits. Floating-point residuals test arithmetic consistency only.
 

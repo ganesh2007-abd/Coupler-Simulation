@@ -145,10 +145,14 @@ function leads(c,r){
     const n=i+1, length=c['length'+n], span=g.dimensions?.join??(i?g.two:g.one).span
     const km=(length-span/1000)/1000
     const attenuation=c['atten'+n], connector=c['connector'+n], bend=c['bend'+n]
-    const loss=km*attenuation+connector+bend
+    const computedBend=r.bendLoss?.[i]??0
+    const loss=km*attenuation+connector+bend+computedBend
     items.push(
       [`Fiber ${n} · unprocessed`,`(${length} − ${val(span)} / 1000) / 1000`,val(km)+' km'],
-      [`Loss · both leads ${n}`,`${attenuation} × ${val(km)} + ${connector} + ${bend}`,val(loss)+' dB'],
+      [`Attenuation ${n}`,`${attenuation} × ${val(km)}`,val(attenuation*km)+' dB'],
+      [`Bend length ${n}`,`2π × ${c['bendRadius'+n]} × ${c['bendTurns'+n]}`,val(r.bendDetails?.[i]?.bentLengthMm??0)+' mm'],
+      [`Macrobend ${n}`,`(10 / ln 10) × ${val(r.bendDetails?.[i]?.gamma??0)} × ${val((r.bendDetails?.[i]?.bentLengthMm??0)*1000)}`,val(computedBend)+' dB'],
+      [`Loss · both leads ${n}`,`${val(attenuation*km)} + ${connector} + ${bend} + ${val(computedBend)}`,val(loss)+' dB'],
       [`One lead · g${n===1?'₁':'₂'}`,`10<sup>−${val(loss)} / 20</sup>`,val(f.leadGain[i])],
       [`At joint · input ${i?'B':'A'}`,`${val(f.launch[i])} × ${val(f.leadGain[i])}`,power(f.entry[i])]
     )

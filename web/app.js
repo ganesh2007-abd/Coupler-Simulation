@@ -96,7 +96,10 @@ function controls(){
       (c.launch==='B'?'':field('power1'))+(c.launch==='A'?'':field('power2'))+(c.launch==='Coherent'?field('phase'):'') )+
     geometryFields(c)+
     section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 dispersion ncore1 ncore2 nclad1 nclad2')+hint(c.dispersion==='Fixed'?'Step-index leads. Indices remain fixed in wavelength sweeps.':'Enter both indices at 1550 nm. Applies the change in fused silica index at 20 °C to both.'))+
-    section('Loss settings','loss',fields('atten1 atten2 connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+hint('Use measured allowances without double counting. Connectors and bending are per full fiber.'))+
+    section('Fiber loss geometry','loss',fields('atten1 atten2 bendRadius1 bendTurns1 bendRadius2 bendTurns2')+
+      hint('Attenuation uses unprocessed length. Bend loss estimates an ideal step-index fiber from radius and full turns. Set both to zero when no bend is modeled. Check against measured bend-loss data for your fiber.'))+
+    section('Measured loss allowances','meter',fields('connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+
+      hint('Optional measured allowances. The bend allowance adds to the calculated macrobend term. Avoid counting the same loss twice.'))+
     (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
     processFields(c)
   if($('#clearcurve'))$('#clearcurve').onclick=()=>{draft.curve=null;controls();run()}
