@@ -131,17 +131,33 @@ def check(page):
     def check_formulas(expected):
         powers = [page.inner_text(f".port{i} strong") for i in range(2)]
         click('nav button:has-text("Formulas")')
+        assert page.is_visible("#direct") and not page.is_visible("#worked")
+        assert "mW" not in page.inner_text("#direct")
+        assert loc(".eq-grid>div").count() == 6
+        click("#moreTab")
+        assert not page.is_visible("#direct")
         assert loc(".eq-port strong").all_inner_texts() == powers
-        assert expected in page.inner_text(".eq-power")
-        assert loc(".eq-grid b").count() == 6
+        assert expected in page.inner_text("#formulas")
+        assert loc(".eq-step").count() == 6
+        assert "NaN" not in page.inner_text("#worked")
+        click('#worked summary:has-text("Direct output equations")')
+        direct = loc('#worked details:has(summary:text("Direct output equations"))')
+        output_rows = direct.locator("dl>div").filter(has_text="Output")
+        for i, value in enumerate(powers):
+            result = output_rows.nth(i).locator("dd").last.inner_text()
+            assert abs(float(result.split()[0])-float(value.split()[0])) <= 0.00051
 
-    check_formulas("10 ×")
+    check_formulas("Input 10 mW")
+    assert loc("#worked tbody tr").count() == 240
+    page.press("#moreTab","ArrowLeft")
     click('.eq-reference summary:has-text("Fused taper")')
     assert "sin²" in page.inner_text(".eq-reference")
+    click("#moreTab")
     page.fill('[name="power1"]', "0")
     click("#run")
     page.wait_for_selector("#view:not(.stale) #formulas")
-    assert "1 ×" in page.inner_text(".eq-power")
+    assert page.is_visible("#worked")
+    assert "Input 1 mW" in page.inner_text("#worked")
     click('nav button:has-text("Simulator")')
     click("#reset")
     ready()
@@ -165,13 +181,14 @@ def check(page):
     assert "13 mm" in page.inner_text("#view")
     click('[data-value="polish"]')
     ready()
-    check_formulas("1×2 · Side-polished")
+    check_formulas("Supplied cross fraction")
     assert all(float(value.split()[0]) > 0 for value in loc(".eq-port strong").all_inner_texts())
     click('nav button:has-text("Simulator")')
     page.select_option('[name="polishModel"]', "Mode overlap")
     ready()
     assert "outside the near-parallel model" in page.inner_text("#view")
-    check_formulas("Side-polished")
+    check_formulas("Integrated phase")
+    click("#directTab")
     click('.eq-reference summary:has-text("Side-polished")')
     assert "Three-port loss" in page.inner_text(".eq-reference")
     click("nav button:nth-child(3)")
@@ -200,8 +217,8 @@ def check(page):
     assert page.is_disabled("#save")
     click("#run")
     ready()
-    check_formulas("φ 90°")
-    assert "Single input only" in page.inner_text(".eq-grid")
+    check_formulas("φ = 90°")
+    assert "Single input only" in page.inner_text("#worked")
     click('nav button:has-text("Simulator")')
     ready()
     # Manufacturing is independent of the optical playback. Exercise
@@ -290,10 +307,12 @@ def check(page):
     click('[data-view="Top"]')
     assert "Projected overlap" in page.inner_text("#view")
     check_formulas("2×2 · Side-polished")
-    assert "φ 90°" in page.inner_text(".eq-power")
-    click('.eq-reference summary:has-text("Side-polished")')
+    assert "φ = 90°" in page.inner_text("#worked")
     desktop = page.viewport_size
     page.set_viewport_size(dict(width=390,height=800))
+    assert loc("#worked").evaluate("el=>el.scrollWidth<=el.clientWidth")
+    click("#directTab")
+    click('.eq-reference summary:has-text("Side-polished")')
     assert loc("#formulas").evaluate("el=>el.scrollWidth<=el.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.set_viewport_size(desktop)

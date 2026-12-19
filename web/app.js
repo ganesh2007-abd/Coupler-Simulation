@@ -172,11 +172,12 @@ function show(i,restart=false){
     n.classList.toggle('active',i===j)
     n.setAttribute('aria-current',i===j?'page':'false')
   })
+  const showMore=!!$('#moreTab[aria-selected="true"]')
   $('#view').innerHTML=''
   $('main').scrollTop=0
   if(!i)render(last.params,last.result,restart)
   if(i===3)saved()
-  if(i===4)formulas(last.params,last.result)
+  if(i===4)formulas(last.params,last.result,showMore)
   if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
 }
 const key='coupler-studio-runs'

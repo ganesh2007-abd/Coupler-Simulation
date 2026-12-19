@@ -1,41 +1,42 @@
-import {$,icon,fixed,num,esc} from './shared.js'
+import {$,all,icon,num,esc} from './shared.js'
+import {workedRun} from './calculations.js'
 
-// Keep displayed numbers tied to the simulation response, including dark ports.
-function output(c,r,j){
-  const [a,b]=r.flow.launch, [ta,tb]=r.transmission[j]
-  const n=j+1, coherent=c.launch==='Coherent'
+function outputEquation(launch,n){
   const term=k=>`P<sub>${k}</sub> T<sub>${n}${k}</sub>`
-  const product=(p,t)=>`${num(p,5)} × ${num(t,6)}`
-  let equation,values
-  if(coherent){
-    equation=`|M<sub>${n}A</sub> √P<sub>A</sub> + M<sub>${n}B</sub> √P<sub>B</sub> e<sup>iφ</sup>|²`
-    values=`A ${num(a)} mW · B ${num(b)} mW · φ ${num(c.phase)}°`
-  }else if(c.launch==='Incoherent'){
-    equation=term('A')+' + '+term('B')
-    values=product(a,ta)+' + '+product(b,tb)
-  }else{
-    equation=term(c.launch==='B'?'B':'A')
-    values=c.launch==='B'?product(b,tb):product(a,ta)
-  }
-  return `<div class="eq-port">
-    <div><span><i></i>Output ${n}</span>
-    <div class="eq-math">P<sub>${n}</sub> = ${equation}</div>
-    <small>${values}</small></div>
-    <strong>${fixed(r.outputs[j])} <small>mW</small></strong>
-  </div>`
+  if(launch==='Coherent')return `|M<sub>${n}A</sub> √P<sub>A</sub> + M<sub>${n}B</sub> √P<sub>B</sub> e<sup>iφ</sup>|²`
+  if(launch==='Incoherent')return term('A')+' + '+term('B')
+  return term(launch==='B'?'B':'A')
 }
 
-function metrics(r){
-  const db=x=>x==null?'∞':fixed(x)
-  const rows=[
-    ['Splitting ratio','Sⱼ = 100 Pⱼ / P<sub>Σ</sub>',r.split==null?'—':`${fixed(r.split,1)} : ${fixed(100-r.split,1)}`],
-    ['Efficiency','η = 100 P<sub>Σ</sub> / P<sub>in</sub>',fixed(r.efficiency,2)+'%'],
-    ['Total lost','P<sub>loss</sub> = P<sub>in</sub> − P<sub>Σ</sub>',fixed(Object.values(r.budget).reduce((s,x)=>s+x,0))+' mW'],
-    ['Excess loss','EL = −10 log₁₀(P<sub>Σ</sub> / P<sub>in</sub>)',db(r.excess)+' dB'],
-    ['Insertion loss · 1 / 2','ILⱼ = −10 log₁₀(Pⱼ / P<sub>in</sub>)',r.insertion?r.insertion.map(db).join(' / ')+' dB':'Single input only'],
-    ['Imbalance','10 log₁₀(P<sub>max</sub> / P<sub>min</sub>)',r.split==null?'—':db(r.imbalance)+' dB']
+function reference(c){
+  const fused=c.method==='fusion'
+  const metrics=[
+    ['Splitting ratio','Sⱼ = 100 Pⱼ / P<sub>Σ</sub>'],
+    ['Efficiency','η = 100 P<sub>Σ</sub> / P<sub>in</sub>'],
+    ['Total lost','P<sub>loss</sub> = P<sub>in</sub> − P<sub>Σ</sub>'],
+    ['Excess loss','EL = −10 log₁₀(P<sub>Σ</sub> / P<sub>in</sub>)'],
+    ['Insertion loss · single input','ILⱼ = −10 log₁₀(Pⱼ / P<sub>in</sub>)'],
+    ['Imbalance','10 log₁₀(P<sub>max</sub> / P<sub>min</sub>)']
   ]
-  return rows.map(([label,eq,value])=>`<div><div>${label}</div><b>${value}</b><div class="eq-math">${eq}</div></div>`).join('')
+  const fusedGroup=group('fusion','Fused taper',fusion,fused?c.profile:'')
+  const polishedGroup=group('polish','Side-polished & 90° crossing',polish,fused?'':c.curve?'Empirical curve':c.polishModel)
+  return `<article class="panel eq-power">
+    <h2>${icon('split')}Output power</h2>
+    <div class="eq-outputs">${[1,2].map(n=>`<div class="eq-port">
+      <span><i></i>Output ${n}</span>
+      <div class="eq-math">P<sub>${n}</sub> = ${outputEquation(c.launch,n)}</div>
+    </div>`).join('')}</div>
+    <div>${c.launch==='Coherent'?'M = field transmission including losses · φ = relative phase in radians':'T = power transmission from input to output, including losses'}</div>
+  </article>
+  <article class="panel eq-results">
+    <div class="row"><h2>${icon('meter')}Key calculations</h2><span class="eq-math">P<sub>in</sub> = P<sub>A</sub> + P<sub>B</sub> &nbsp; · &nbsp; P<sub>Σ</sub> = P₁ + P₂</span></div>
+    <div class="eq-grid">${metrics.map(([label,eq])=>`<div>${label}<div class="eq-math">${eq}</div></div>`).join('')}</div>
+  </article>
+  <article class="panel eq-reference">
+    ${group('loss','Transmission & losses',transfer,'C = joint cross fraction')}
+    ${fused?fusedGroup+polishedGroup:polishedGroup+fusedGroup}
+    ${group('fiber','Fiber properties, units & validation',fiber)}
+  </article>`
 }
 
 function group(key,title,rows,note=''){
@@ -96,27 +97,40 @@ const fiber=[
   ['Validation errors','e = predicted − measured &nbsp; · &nbsp; MAE = Σ |e| / N &nbsp; · &nbsp; RMSE = √(Σ e² / N)']
 ]
 
-export function formulas(c,r){
-  const fused=c.method==='fusion'
+export function formulas(c,r,showMore){
+  const method=c.method==='fusion'?'Fused taper':'Side-polished'
   const launch=['A','B'].includes(c.launch)?'Input '+c.launch:c.launch
-  const method=fused?'Fused taper':'Side-polished'
-  const active=fused?c.profile:c.curve?'Empirical curve':c.polishModel
-  const fusedGroup=group('fusion','Fused taper',fusion,fused?active:'')
-  const polishedGroup=group('polish','Side-polished & 90° crossing',polish,fused?'':active)
   $('#view').innerHTML=`<div id="formulas">
-    <article class="panel eq-power">
-      <div class="row"><h2>${icon('split')}Output power</h2><span>${esc(c.ports)} · ${method} · ${num(c.wave)} nm · ${esc(launch)}</span></div>
-      <div class="eq-outputs">${output(c,r,0)}${output(c,r,1)}</div>
-      <div>${c.launch==='Coherent'?'M = field transmission including losses · φ = phase of B relative to A, in radians in the equation':'T = power transmission from input to output, including losses'}${!fused&&c.angle>5&&c.polishModel==='Mode overlap'?' · Outside the near-parallel model. Use measured transfer.':''}</div>
-    </article>
-    <article class="panel eq-results">
-      <div class="row"><h2>${icon('meter')}Key calculations</h2><span class="eq-math">P<sub>in</sub> = P<sub>A</sub> + P<sub>B</sub> = ${num(r.input)} mW &nbsp; · &nbsp; P<sub>Σ</sub> = P₁ + P₂ = ${num(r.outputs[0]+r.outputs[1])} mW</span></div>
-      <div class="eq-grid">${metrics(r)}</div>
-    </article>
-    <article class="panel eq-reference">
-      ${group('loss','Transmission & losses',transfer,'C = joint cross fraction')}
-      ${fused?fusedGroup+polishedGroup:polishedGroup+fusedGroup}
-      ${group('fiber','Fiber properties, units & validation',fiber)}
-    </article>
+    <div class="row eq-switch">
+      <div role="tablist" aria-label="Calculation view">
+        <button role="tab" id="directTab" aria-controls="direct">${icon('formulas',16)}Formulas</button>
+        <button role="tab" id="moreTab" aria-controls="worked">${icon('studies',16)}More</button>
+      </div>
+      <span>${esc(c.ports)} · ${method} · ${num(c.wave)} nm · ${esc(launch)}</span>
+    </div>
+    <div role="tabpanel" id="direct" aria-labelledby="directTab">${reference(c)}</div>
+    <div role="tabpanel" id="worked" aria-labelledby="moreTab" hidden></div>
   </div>`
+
+  const tabs=all('#formulas [role=tab]')
+  function select(tab){
+    if(tab.id==='moreTab'&&!$('#worked').hasChildNodes())$('#worked').innerHTML=workedRun(c,r)
+    for(const item of tabs){
+      const active=item===tab
+      item.setAttribute('aria-selected',String(active))
+      item.tabIndex=active?0:-1
+      document.getElementById(item.getAttribute('aria-controls')).hidden=!active
+    }
+  }
+  for(const tab of tabs){
+    tab.onclick=()=>select(tab)
+    tab.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+      e.preventDefault()
+      const next=e.key==='Home'?tabs[0]:e.key==='End'?tabs[1]:tabs.find(other=>other!==tab)
+      select(next)
+      next.focus()
+    }
+  }
+  select(showMore?tabs[1]:tabs[0])
 }
