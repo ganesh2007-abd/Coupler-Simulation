@@ -21,10 +21,10 @@ export function chart(host,points,names,xlabel,unit,{min=0,max=null}={}){
     svg+=label(W/2,H-3,xlabel)+`<g transform="translate(13 106) rotate(-90)">${label(0,0,(log?'log₁₀ ':'')+unit)}</g>`
     names.forEach((_,j)=>{
       const d=rows.map(row=>[X(row[0]),Y(fn(row[j+1]))].join(',')).join(' ')
-      svg+=`<polyline fill="none" stroke="${palette[j]}" stroke-width="2.8" stroke-linejoin="round" points="${d}"/>`
-      if(rows.length<=50)svg+=rows.map(row=>`<circle cx="${X(row[0])}" cy="${Y(fn(row[j+1]))}" r="3" fill="${palette[j]}"/>`).join('')
+      svg+=`<polyline pathLength="100" fill="none" stroke="${palette[j]}" stroke-width="2.8" stroke-linejoin="round" points="${d}"/>`
+      if(rows.length<=50)svg+=rows.map(row=>`<circle data-series="${j}" cx="${X(row[0])}" cy="${Y(fn(row[j+1]))}" r="3" fill="${palette[j]}"/>`).join('')
     })
-    host.innerHTML=`<div class="legend">${names.map((n,i)=>`<span><i style="background:${palette[i]}"></i>${esc(n)}</span>`).join('')}<div><button title="Toggle log scale">${log?'Linear':'Log'}</button><button title="Reset chart">${icon('fit',15)}</button><button title="Download SVG">${icon('export',15)}</button></div></div><div class="plot"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">${svg}</svg><output hidden></output></div>`
+    host.innerHTML=`<div class="legend">${names.map((n,i)=>`<span><i style="--series:${palette[i]}"></i>${esc(n)}</span>`).join('')}<div><button title="Toggle log scale">${log?'Linear':'Log'}</button><button title="Reset chart">${icon('fit',15)}</button><button title="Download SVG">${icon('export',15)}</button></div></div><div class="plot"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">${svg}</svg><output hidden></output></div>`
     const [scale,reset,save]=host.querySelectorAll('button'), plot=host.querySelector('.plot'), tip=host.querySelector('output')
     save.onclick=()=>{
       const legend=names.map((name,i)=>`<g transform="translate(${L+138*i} -12)"><circle r="4" fill="${palette[i]}"/>${label(10,4,name,'start')}</g>`).join('')

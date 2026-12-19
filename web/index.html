@@ -59,7 +59,20 @@
 <nav id="nav" aria-label="Workspaces"></nav><span class="local"><i></i>Local session</span><button id="guide" class="plain">Guide</button></header>
 <div class="shell">
 <aside>
-<div class="railhead"><h2 id="parameters">Parameters</h2><span id="setupStatus" role="status"></span><button id="reset" class="plain">Reset</button></div>
+<div class="railhead">
+  <h2 id="parameters">Parameters</h2>
+  <h1 id="setupTitle">Input <em>parameters</em></h1>
+  <span id="setupStatus" role="status"></span>
+  <svg class="setup-wave" viewBox="0 0 550 90" aria-hidden="true">
+    <defs><linearGradient id="setupTint" gradientUnits="userSpaceOnUse" x2="550">
+      <stop stop-color="#967aff" stop-opacity="0"/><stop offset=".32" stop-color="#9669ff"/>
+      <stop offset=".5" stop-color="#e6d9ff"/><stop offset=".76" stop-color="#55d2ff"/>
+      <stop offset="1" stop-color="#458bff" stop-opacity="0"/>
+    </linearGradient></defs>
+    <g id="setupArt" fill="none" stroke="url(#setupTint)"/>
+  </svg>
+  <button id="reset" class="plain">Reset</button>
+</div>
 <form id="controls"></form>
 <div class="runbox"><span id="setupSummary"></span><div role="alert" id="alert" hidden></div><button class="primary" id="run" type="submit" form="controls">Run simulation</button></div>
 </aside>

@@ -23,7 +23,9 @@ body[data-screen=home]{background:#080911}
 .hero .eyebrow{display:flex;gap:11px;justify-content:center;align-items:center}
 #home h1,#home h2{line-height:1.08;letter-spacing:-.067em;font-weight:550;display:block}
 #home h1{font-size:clamp(76px,min(9vw,13svh),178px);margin:15px 0 19px}
-#home em{font:italic 1.05em/1 Georgia,serif;letter-spacing:-.07em;color:#c1b1ff;background:linear-gradient(114deg,#e6dbff,#af94fd 56%,#83daff);background-clip:text;-webkit-text-fill-color:transparent}
+@media screen{
+ #home em,#title em,#setupTitle em{font:italic 1.05em/1 Georgia,serif;letter-spacing:-.055em;color:#c1b1ff;background:linear-gradient(114deg,#e6dbff,#af94fd 56%,#83daff);background-clip:text;-webkit-text-fill-color:transparent;padding-right:.08em}
+}
 #home p{color:#b3b4cc;font-size:clamp(16px,1.25vw,21px);line-height:1.6}
 .hero p{max-width:33em;margin:0 auto;text-wrap:balance}
 .hero-links{display:flex;justify-content:center;gap:14px;margin-top:28px}

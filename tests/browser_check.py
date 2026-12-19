@@ -24,15 +24,28 @@ def check(page):
     assert loc("#pauseArt").get_attribute("aria-label") == "Play light animation"
     click(".hero-links .start")
     assert page.is_visible("#controls") and not page.is_visible("main")
+    assert page.is_visible("#setupTitle") and page.is_visible(".setup-wave")
+    assert loc(".number").first.evaluate("e=>getComputedStyle(e).colorScheme") == "dark"
     page.fill('[name="power1"]',"2")
     click("#run")
     ready()
+    assert not page.is_visible(".setup-wave")
+    assert loc("#chart").evaluate("""chart => {
+        const curves = chart.querySelectorAll('polyline')
+        const dots = chart.querySelectorAll('.legend i')
+        return curves.length === 2 && [...curves].every((line,i) =>
+            getComputedStyle(line).stroke === getComputedStyle(dots[i]).backgroundColor)
+    }""")
     outputs = loc(".metrics .port0 strong, .metrics .port1 strong").all_inner_texts()
+    page.set_viewport_size(dict(width=1366,height=768))
     click('nav button:has-text("3D lab")')
     assert page.is_visible("#layers") and not page.is_visible("aside")
+    page.wait_for_function("document.querySelector('.model-results').getBoundingClientRect().bottom <= innerHeight")
+    assert loc("#drawing").evaluate("el=>el.clientHeight>200")
     power = float(loc(".model-results b").first.inner_text().split()[0])
     assert abs(power - float(outputs[0].split()[0])) < .00051
     page.go_back()
+    page.set_viewport_size(dict(width=1280,height=720))
     ready()
     assert page.input_value('[name="power1"]')=="2"
     click("#reset")
@@ -481,6 +494,7 @@ def check(page):
         click("header .brand")
     click(".hero-links .start")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    assert loc("#controls").evaluate("el=>getComputedStyle(el).animationName") == "none"
     assert not errors, errors
 
 

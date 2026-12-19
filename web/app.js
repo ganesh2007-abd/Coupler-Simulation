@@ -14,7 +14,7 @@ let draft={...defaults}, last, page=-1, seq=0, dirty=false
 let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
 const pages=['Simulator','Design studies','Lab validation','Saved runs','Formulas','Parameters','3D lab']
 const routes=['simulator','studies','lab','saved','formulas','parameters','model']
-const titles=['Simulation workspace',...pages.slice(1)]
+const titles=['Simulation <em>workspace</em>',...pages.slice(1,6),'3D <em>lab</em>']
 const tips={pitch:'Center-to-center spacing of the two glass lobes at the waist',waist:'Diameter of each reduced glass lobe',join:'Total optically active joining distance, including shoulders',cross:'Power transferred to the other channel at the joint, before output leads',phase:'B relative to A at the start of the joint',reflection:'Measured or assumed fraction leaving the forward pair',detune:'Specified differential propagation constant in the interaction region',medium:'Index of the surrounding medium',grid:'Transverse finite-difference grid resolution',profile:'Axial envelope of the coupling coefficient',r1:'Longitudinal curvature radius of fiber 1 on its block',r2:'Longitudinal curvature radius of fiber 2 on its block'}
 const names={fusion:'Fused taper',polish:'Side-polished'}
 const lengths={'nm':1e-9,'µm':1e-6,mm:.001,cm:.01,m:1,km:1000}
@@ -35,10 +35,15 @@ function numeric(k,values,v){
   return `<div class="number"><input name="${k}" type="number" step="any" required min="${low}" max="${converted(k,max)}" value="${converted(k,v)??''}">${suffix}</div>`
 }
 const button=(key,label)=>icon(key)+label
-for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',export:'export',run:'play',parameters:'controls'})){
+for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',export:'export',run:'play'})){
   const el=$('#'+key)
   el.innerHTML=button(id,el.textContent)
 }
+$('#parameters').innerHTML=button('controls','Parameters')
+$('#setupArt').innerHTML=Array.from({length:26},(_,i)=>{
+  const t=i/25
+  return `<path d="M0 ${42+t*32} C125 ${-34+105*t} 167 ${113-52*t} 275 45 S424 ${12+145*t} 550 ${28-12*t}" pathLength="100"/>`
+}).join('')
 const order=[5,0,6,1,2,4,3]
 $('#nav').innerHTML=order.map(i=>`<button data-page="${i}">${button(['sim','studies','lab','saved','formulas','controls','geo'][i],pages[i])}</button>`).join('')
 all('#nav button').forEach(b=>b.onclick=()=>visit(+b.dataset.page))
@@ -220,7 +225,7 @@ function show(i,restart=false,process=false){
   document.title=pages[i]+' · Coupler Studio'
   $('#home').hidden=true
   window.scrollTo(0,0)
-  $('#title').textContent=titles[i]
+  $('#title').innerHTML=titles[i]
   status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':last.params.polishModel):'Calculated'):'',i===0)
   morePages.setAttribute('aria-expanded','false')
   morePages.classList.toggle('active',order.indexOf(i)>2)
@@ -231,6 +236,7 @@ function show(i,restart=false,process=false){
     if(active)n.scrollIntoView({block:'nearest',inline:'nearest'})
   })
   const showMore=!!$('#moreTab[aria-selected="true"]')
+  $('.model-strip')?.remove()
   $('#view').innerHTML=''
   $('main').scrollTop=0
   if(!i)render(last.params,last.result,restart,enteringSimulator?'Top':undefined)
@@ -241,7 +247,8 @@ function show(i,restart=false,process=false){
   }
   if(i===6){
     const c=last.params,r=last.result
-    $('#view').innerHTML=`<div class="model-strip"><b>${names[c.method]}</b><span>${esc(c.ports)} · ${num(c.wave)} nm · ${num(r.input)} mW</span><a href="#parameters">${icon('controls')} Edit parameters</a></div>${geometry()}
+    $('#title').insertAdjacentHTML('afterend',`<div class="model-strip"><b>${names[c.method]}</b><span>${esc(c.ports)} · ${num(c.wave)} nm · ${num(r.input)} mW</span><a href="#parameters">${icon('controls')} Edit parameters</a></div>`)
+    $('#view').innerHTML=`${geometry()}
       <div class="model-results">${r.outputs.map((p,j)=>`<span>Output ${j+1} <b>${num(p,5)} mW</b></span>`).join('')}<a href="#simulator">View all results →</a></div>`
     wireGeometry({...c,...r.geometry.dimensions},r,false,process?'Manufacturing':'Joint3D')
   }
