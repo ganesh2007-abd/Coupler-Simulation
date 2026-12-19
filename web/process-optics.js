@@ -33,18 +33,12 @@ function crossed(c,r,f){
 }
 
 export function processOptics(c,r){
-  const {entry,launch}=r.flow
+  // Reuse each channel's full lead transmission (including calculated
+  // bend loss), even when the finished device has a dark output.
+  const {entry,launch,leadGain}=r.flow
   const fusion=c.method==='fusion'
   const coarse=fusion&&r.warnings.some(w=>w.includes('Axial sampling'))
   const other=(r.geometry.other??c.other)+(r.geometry.processDb??0)
-  // Fixed lead allowances on either side, including an initially dark
-  // channel. Inferring gain from output/exit would fail for a dark port.
-  const leadGain=[1,2].map(i=>{
-    const mm=fusion?c.join:r.geometry[i===1?'one':'two'].span
-    const length=c['length'+i]-mm/1000
-    const db=c['atten'+i]*length/1000+c['connector'+i]+c['bend'+i]
-    return 10**(-db/20)
-  })
   function at(f){
     if(coarse&&f>0&&f<1)return null
     const end=f===1

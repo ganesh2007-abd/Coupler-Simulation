@@ -7,7 +7,7 @@ const base={method:'fusion',join:4,cross:80,other:0,absorption:0,reflection:0,
   radiation:1,phase:90,launch:'A',length1:2,length2:2,bend1:0,bend2:0,
   atten1:0,atten2:0,connector1:0,connector2:0}
 const gain=10**(-.1)
-const result={input:1,flow:{launch:[1,0],entry:[1,0],mixed:[1,0],exit:[gain,0]},
+const result={input:1,flow:{launch:[1,0],entry:[1,0],mixed:[1,0],exit:[gain,0],leadGain:[1,1]},
   geometry:{one:{span:3},two:{span:3}},outputs:[gain,0],split:100,excess:1,
   trace:[[0,1,0],[2,0,1],[4,1,0]],warnings:[]}
 
@@ -25,9 +25,20 @@ test('draw follows the beat trace through a full exchange and back',()=>{
   near(optics.at(1).cross,0)
 })
 
+test('manufacturing meters include simulated bend loss before the final frame',()=>{
+  const r={...result,flow:{...result.flow,leadGain:[1,.75]}}
+  for(const method of ['fusion','polish']){
+    const mid=processOptics({...base,method,bendRadius2:15,bendTurns2:2},r).at(.5)
+    assert.ok(mid.exit[1]>0)
+    near(mid.outputs[1],.75*mid.exit[1])
+    near(mid.outputs[0],mid.exit[0])
+    near(mid.excess,-10*Math.log10(mid.exit[0]+.75*mid.exit[1]))
+  }
+})
+
 test('polished approach uses calibrated endpoint and keeps transfer separate from loss',()=>{
   const c={...base,method:'polish',radiation:0,connector2:2}
-  const r={...result,geometry:{...result.geometry,cross:40,other:1}}
+  const r={...result,flow:{...result.flow,leadGain:[1,gain]},geometry:{...result.geometry,cross:40,other:1}}
   const optics=processOptics(c,r)
   const m=optics.frame({join:.75})
   near(m.cross,10)
