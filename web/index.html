@@ -4,16 +4,64 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coupler Studio</title>
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="landing.css">
+<link rel="stylesheet" href="studio.css">
 <script type="module" src="app.js"></script>
 </head>
-<body>
-<header><div class="brand"><img src="mark.svg" alt="">Coupler Studio</div>
-<nav id="nav"></nav><span class="local"><i></i>Local session</span><button id="guide" class="plain">Guide</button></header>
+<body data-screen="home">
+<div id="home">
+  <div class="landing-bar">
+    <a class="brand" href="#home"><img src="mark.svg" alt="">Coupler Studio</a>
+    <div class="anchors">
+      <a href="#home">Overview</a><a href="#spaces">Workspaces</a><a href="#methods">Methods</a>
+    </div>
+    <a class="launch" href="#simulator">Open studio <span>↗</span></a>
+  </div>
+  <section class="hero" aria-labelledby="headline">
+    <div class="hero-text">
+      <div class="eyebrow"><span></span>Fiber optic simulation</div>
+      <h1 id="headline">Light in <em>motion.</em></h1>
+      <p>Design 1×2 and 2×2 fiber couplers. Trace light through the joint and compare predicted power with lab measurements.</p>
+      <div class="hero-links">
+        <a class="start" href="#parameters">Set parameters <span>→</span></a>
+        <a class="inspect" href="#model">Explore in 3D</a>
+      </div>
+    </div>
+    <div id="art"><canvas id="strand" aria-hidden="true"></canvas><canvas id="pulses" aria-hidden="true"></canvas></div>
+    <div class="hero-foot">
+      <button id="pauseArt" aria-label="Pause light animation"></button>
+      <a href="#spaces"><span>↓</span>Scroll to explore</a>
+      <span class="figure">Fig. 01 &nbsp; / &nbsp; Fiber coupling</span>
+    </div>
+  </section>
+  <section id="spaces" class="landing-section">
+    <div class="eyebrow">Workspaces</div>
+    <h2>Choose a <em>workspace.</em></h2>
+    <div class="destinations"></div>
+    <div class="shortcuts"></div>
+  </section>
+  <section id="methods" class="landing-section">
+    <div class="eyebrow">Fabrication methods</div>
+    <h2>Inside the <em>joint.</em></h2>
+    <div class="method-layout">
+      <div class="method-art" aria-hidden="true"></div>
+      <div class="method-copy">
+        <article><h3>Fused taper</h3><p>See how heating, stretching and waist geometry change the split between two fibers.</p>
+        <a href="#model" data-process="fusion">Watch fusion <span>↗</span></a></article>
+        <article><h3>Side-polished</h3><p>Follow both cuts, align the polished faces and inspect the contact at a 90° crossing.</p>
+        <a href="#model" data-process="polish">Watch polishing <span>↗</span></a></article>
+      </div>
+    </div>
+  </section>
+  <footer><a class="brand" href="#home"><img src="mark.svg" alt="">Coupler Studio</a><a href="#home">Back to top ↑</a></footer>
+</div>
+<header><a class="brand" href="#home" aria-label="Coupler Studio home"><img src="mark.svg" alt="">Coupler Studio</a>
+<nav id="nav" aria-label="Workspaces"></nav><span class="local"><i></i>Local session</span><button id="guide" class="plain">Guide</button></header>
 <div class="shell">
 <aside>
-<div class="railhead"><h2 id="parameters">Parameters</h2><button id="reset" class="plain">Reset</button></div>
+<div class="railhead"><h2 id="parameters">Parameters</h2><span id="setupStatus" role="status"></span><button id="reset" class="plain">Reset</button></div>
 <form id="controls"></form>
-<div class="runbox"><div role="alert" id="alert" hidden></div><button class="primary" id="run" type="submit" form="controls">Run simulation</button></div>
+<div class="runbox"><span id="setupSummary"></span><div role="alert" id="alert" hidden></div><button class="primary" id="run" type="submit" form="controls">Run simulation</button></div>
 </aside>
 <main><div class="title"><h1 id="title">Simulation workspace</h1><span id="status">Starting…</span><div class="actions"><button id="save">Save run</button><button id="export">Export</button></div></div>
 <div id="view"></div><div id="paper"></div></main>

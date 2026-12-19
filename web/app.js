@@ -1,15 +1,19 @@
 import {$,all,icon,labels,api,esc,modal,toast,csv,download,upload,num} from './shared.js'
 import {render,table} from './results.js'
 import {formulas} from './formulas.js'
+import {landing} from './landing.js'
+import {geometry,wireGeometry} from './geometry.js'
 
+landing()
 const schema=await api('schema')
 const defaults=schema.defaults
 Object.assign(labels,{lengthBias:'Optical length correction',polishModel:'Transfer model',scatterRate:'Scatter slope',thermo:'Index slope',
   speedRef:'Reference speed',heatRef:'Reference heat',speedGain:'κ vs speed',heatGain:'κ vs heat',
   speedLoss:'Loss vs speed',heatLoss:'Loss vs heat',processLoss:'Reference loss',pitchRatio:'Pitch / waist',gap:'Gap thickness'})
-let draft={...defaults}, last, page=0, seq=0, dirty=false
+let draft={...defaults}, last, page=-1, seq=0, dirty=false
 let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
-const pages=['Simulator','Design studies','Lab validation','Saved runs','Formulas']
+const pages=['Simulator','Design studies','Lab validation','Saved runs','Formulas','Parameters','3D lab']
+const routes=['simulator','studies','lab','saved','formulas','parameters','model']
 const titles=['Simulation workspace',...pages.slice(1)]
 const tips={pitch:'Center-to-center spacing of the two glass lobes at the waist',waist:'Diameter of each reduced glass lobe',join:'Total optically active joining distance, including shoulders',cross:'Power transferred to the other channel at the joint, before output leads',phase:'B relative to A at the start of the joint',reflection:'Measured or assumed fraction leaving the forward pair',detune:'Specified differential propagation constant in the interaction region',medium:'Index of the surrounding medium',grid:'Transverse finite-difference grid resolution',profile:'Axial envelope of the coupling coefficient',r1:'Longitudinal curvature radius of fiber 1 on its block',r2:'Longitudinal curvature radius of fiber 2 on its block'}
 const names={fusion:'Fused taper',polish:'Side-polished'}
@@ -35,8 +39,12 @@ for(const [key,id] of Object.entries({guide:'guide',reset:'reset',save:'save',ex
   const el=$('#'+key)
   el.innerHTML=button(id,el.textContent)
 }
-$('#nav').innerHTML=pages.map((name,i)=>`<button>${button(['sim','studies','lab','saved','formulas'][i],name)}</button>`).join('')
-all('nav button').forEach((b,i)=>b.onclick=()=>show(i))
+const order=[5,0,6,1,2,4,3]
+$('#nav').innerHTML=order.map(i=>`<button data-page="${i}">${button(['sim','studies','lab','saved','formulas','controls','geo'][i],pages[i])}</button>`).join('')
+all('#nav button').forEach(b=>b.onclick=()=>visit(+b.dataset.page))
+$('#nav').insertAdjacentHTML('beforeend','<button id="morePages" aria-expanded="false">More '+icon('down',14)+'</button>')
+const morePages=$('#morePages')
+morePages.onclick=()=>morePages.setAttribute('aria-expanded',String(morePages.getAttribute('aria-expanded')!=='true'))
 $('#close').onclick=()=>$('dialog').close()
 function field(k){
   const data=schema.fields[k],opts=schema.choices[k],v=draft[k]
@@ -118,6 +126,8 @@ function controls(){
 function status(s,ok=false){
   $('#status').className=ok?'ok':''
   $('#status').textContent=s
+  $('#setupStatus').textContent=s
+  $('#setupSummary').textContent=[draft.ports,names[draft.method],draft.wave==null?'':num(draft.wave)+' nm'].filter(Boolean).join('  ·  ')
 }
 function changed(){
   seq++
@@ -140,7 +150,7 @@ $('#controls').oninput=e=>{
 }
 $('#controls').onsubmit=e=>{e.preventDefault();run(true)}
 $('#reset').onclick=()=>{for(let k in displayUnits)delete displayUnits[k];draft={...defaults};controls();run()}
-async function run(restart=false){
+async function run(restart=false,target,process=false){
   changed()
   let current=seq
   status('Solving…')
@@ -152,13 +162,16 @@ async function run(restart=false){
     $('#save').disabled=$('#export').disabled=false
     $('#view').classList.remove('stale')
     $('#view').inert=false
-    show(page===4?4:0,restart)
-    if(restart&&matchMedia('(max-width:800px)').matches)$(page===4?'#formulas':'#geometry').scrollIntoView({block:'start'})
+    const destination=target??(page===4?4:page===5&&!restart?5:0)
+    if(destination===5&&page===5){status('Ready');return}
+    show(destination,restart,process)
+    if(restart&&matchMedia('(max-width:800px)').matches)$(destination===4?'#formulas':'#geometry').scrollIntoView({block:'start'})
   }catch(e){
     if(current!==seq)return
     status('Check inputs')
     $('#alert').hidden=false
     $('#alert').textContent=e.message
+    if(page===-1||page===6)show(5)
   }
 }
 async function apply(params){
@@ -166,19 +179,72 @@ async function apply(params){
   await api('simulate',{params:merged})
   draft=merged;controls();await run()
 }
-function show(i,restart=false){
-  if(!last||dirty){toast('Run the simulation with your changes first.');return}
+function visit(i,method){
+  if(i===5){show(5);return}
+  if(method){
+    draft.method=method
+    controls()
+    run(false,i,true)
+  }else if(!last||dirty)run(false,i)
+  else show(i)
+}
+function route(){
+  const hash=location.hash.slice(1)
+  const i=routes.indexOf(hash)
+  if(i!==-1){visit(i);return}
+  seq++
+  page=-1
+  $('#view').replaceChildren()
+  document.body.dataset.screen='home'
+  $('#home').hidden=false
+  document.title='Coupler Studio'
+  const section=['spaces','methods'].includes(hash)?hash:'home'
+  document.getElementById(section).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+document.addEventListener('click',e=>{
+  const link=e.target.closest('a[href^="#"]')
+  if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+  e.preventDefault()
+  const i=routes.indexOf(link.hash.slice(1))
+  if(i!==-1){visit(i,link.dataset.process);return}
+  if(link.hash!==location.hash)window.history.pushState(null,'',link.hash)
+  route()
+})
+window.addEventListener('popstate',route)
+function show(i,restart=false,process=false){
+  if(i!==5&&(!last||dirty)){toast('Run the simulation with your changes first.');return}
+  const enteringSimulator=i===0&&page!==0
   page=i
+  if(location.hash!=='#'+routes[i])window.history.pushState(null,'','#'+routes[i])
+  document.body.dataset.screen=routes[i]
+  document.title=pages[i]+' · Coupler Studio'
+  $('#home').hidden=true
+  window.scrollTo(0,0)
   $('#title').textContent=titles[i]
   status(i===0?(last.params.method==='polish'?(last.params.curve?'Empirical curve':last.params.polishModel):'Calculated'):'',i===0)
-  all('nav button').forEach((n,j)=>{
-    n.classList.toggle('active',i===j)
-    n.setAttribute('aria-current',i===j?'page':'false')
+  morePages.setAttribute('aria-expanded','false')
+  morePages.classList.toggle('active',order.indexOf(i)>2)
+  all('#nav [data-page]').forEach(n=>{
+    const active=i===+n.dataset.page
+    n.classList.toggle('active',active)
+    n.setAttribute('aria-current',active?'page':'false')
+    if(active)n.scrollIntoView({block:'nearest',inline:'nearest'})
   })
   const showMore=!!$('#moreTab[aria-selected="true"]')
   $('#view').innerHTML=''
   $('main').scrollTop=0
-  if(!i)render(last.params,last.result,restart)
+  if(!i)render(last.params,last.result,restart,enteringSimulator?'Top':undefined)
+  if(i===5){
+    status(dirty?($('#alert').hidden?'Inputs changed':'Check inputs'):'')
+    $('#controls').scrollTop=0
+    $('aside').scrollTop=0
+  }
+  if(i===6){
+    const c=last.params,r=last.result
+    $('#view').innerHTML=`<div class="model-strip"><b>${names[c.method]}</b><span>${esc(c.ports)} · ${num(c.wave)} nm · ${num(r.input)} mW</span><a href="#parameters">${icon('controls')} Edit parameters</a></div>${geometry()}
+      <div class="model-results">${r.outputs.map((p,j)=>`<span>Output ${j+1} <b>${num(p,5)} mW</b></span>`).join('')}<a href="#simulator">View all results →</a></div>`
+    wireGeometry({...c,...r.geometry.dimensions},r,false,process?'Manufacturing':'Joint3D')
+  }
   if(i===3)saved()
   if(i===4)formulas(last.params,last.result,showMore)
   if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
@@ -234,4 +300,4 @@ $('#guide').onclick=()=>modal('Using Coupler Studio',`<p>Start with the example,
 <h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. The relative phase is specified at the join. Output 1 follows fiber 1. The split normalizes useful output only. Insertion loss uses the launched power for a single active input. Losses are allowances, with reflection specified at the joint and no modeled return path.</p>
 <p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)
 controls()
-run()
+route()

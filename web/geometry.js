@@ -157,11 +157,16 @@ function wireFullscreen(panel){
   })
   cleanup.observe($('#view'),{childList:true})
 }
-export function wireGeometry(c,r,restart){
+export function wireGeometry(c,r,restart,initialView){
   const svg=$('#drawing')
   const panel=$('#geometry')
   wireFullscreen(panel)
   if(restart){if(view!=='Manufacturing')view='Top';zoom=1;dx=dy=0}
+  if(initialView){
+    view=initialView
+    returnView='Joint3D'
+    zoom=1;dx=dy=0
+  }
   const workshop=manufacturing(c,r,colors)
   const scene=jointScene(c,r,colors)
   const endView=$('#endView')

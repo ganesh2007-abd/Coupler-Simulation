@@ -5,7 +5,7 @@ import {chart} from './chart.js'
 export function table(rows){
   return `<div class="scroll"><table><thead><tr>${Object.keys(rows[0]).map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${Object.values(row).map(x=>`<td>${typeof x==='number'?num(x,5):esc(x??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
-export function render(c,r,restart){
+export function render(c,r,restart,initialView){
   const g=r.geometry, fusion=!!r.trace
   if(fusion)c={...c,...g.dimensions}
   const tiles=r.outputs.map((p,i)=>`<article class="metric port${i}"><label><i></i>Output ${i+1}</label><strong>${fixed(p)} <small>mW</small></strong><span>${p?fixed(10*Math.log10(p),2):'−∞'} dBm</span></article>`).join('')
@@ -30,7 +30,7 @@ export function render(c,r,restart){
     ]).map(([n,v])=>`<div>${n}<b>${v}</b></div>`).join('')}</div>
     ${table(r.leads.map((l,i)=>({Fiber:i+1,NA:l.na,V:l.v,'Effective index':l.neff,'β (rad/µm)':l.beta,'A → out (%)':100*r.transmission[i][0],'B → out (%)':c.ports==='2×2'?100*r.transmission[i][1]:null})))}
     <p class="hint">Transmission columns refer to single-input excitation. Check lead attenuation, calibrated process terms and supplied loss allowances separately. See Guide for conventions.</p></article>`
-  wireGeometry(c,r,restart)
+  wireGeometry(c,r,restart,initialView)
   if(fusion){
     const update=()=>$('#series').selectedIndex?
       chart($('#chart'),r.trace.map(([z,,,k])=>[z,k]),['κ'],'Distance (mm)','rad/mm'):
