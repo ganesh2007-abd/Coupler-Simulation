@@ -3,6 +3,7 @@ import {render,table,showSummary} from './results.js'
 import {formulas} from './formulas.js'
 import {landing} from './landing.js'
 import {geometry,wireGeometry} from './geometry.js'
+import {tour,welcome,markVisited} from './tour.js'
 
 landing()
 const schema=await api('schema')
@@ -66,7 +67,7 @@ function segment(k,options){
   return `<div class="segment ${k}">${options.map(x=>`<button type="button" data-key="${k}" data-value="${x}" class="${draft[k]===x?'active':''}">${names[x]?button(x,names[x]):x}</button>`).join('')}</div>`
 }
 function section(name,key,content){
-  return `<details ${opened.has(name)?'open':''}><summary>${icon(key,18)}${name}${icon('down',15)}</summary><div class="group">${content}</div></details>`
+  return `<details data-section="${name}" ${opened.has(name)?'open':''}><summary>${icon(key,18)}${name}${icon('down',15)}</summary><div class="group">${content}</div></details>`
 }
 const hint=s=>`<p class="hint">${s}</p>`
 const fields=keys=>keys.split(' ').map(field).join('')
@@ -251,6 +252,7 @@ document.addEventListener('click',e=>{
 window.addEventListener('popstate',route)
 function show(i,restart=false,process=false){
   if(i!==5&&(!last||dirty)){toast('Run the simulation with your changes first.');return}
+  $('#tour[open]')?.close()
   const enteringSimulator=i===0&&page!==0
   page=i
   if(location.hash!=='#'+routes[i])window.history.pushState(null,'','#'+routes[i])
@@ -288,6 +290,7 @@ function show(i,restart=false,process=false){
   if(i===3)saved()
   if(i===4)formulas(last.params,last.result,showMore)
   if(i===1||i===2)import('./workflows.js').then(m=>{if(page===i)m.workflow(i,last,apply,schema)}).catch(e=>toast(e.message))
+  if(!restart)welcome(pages[i],()=>$('#guide').click())
 }
 const key='coupler-studio-runs'
 const history=()=>JSON.parse(localStorage.getItem(key)||'[]')
@@ -334,11 +337,13 @@ $('#export').onclick=()=>{
     window.print()
   }
 }
-$('#guide').onclick=()=>modal('Using Coupler Studio',`<p>Start with the example, replace dimensions and loss allowances, then select <b>Run simulation</b>. Open Design studies for sweeps or Lab validation for measurements.</p>
+$('#startTour').onclick=()=>{markVisited();show(5);$('#guide').click()}
+$('#guide').onclick=()=>tour(pages[page],draft,reference)
+function reference(){modal('Using Coupler Studio',`<p>Start with the example, replace dimensions and loss allowances, then select <b>Run simulation</b>. Open Design studies for sweeps or Lab validation for measurements.</p>
 <h3>Fused taper</h3><p>Enter the active join length, individual waist lobe diameter and center spacing. The symmetric scalar solver estimates κ from even and odd modes. Use specified κ for externally characterized or asymmetric devices. Δβ is the differential propagation constant in the join. Exponential taper solves both transitions. Hot-zone taper estimates dimensions using a constant heated length. Furnace temperature and speed corrections need calibrated slopes.</p>
 <h3>Side-polished joint</h3><p>r₁ and r₂ are longitudinal bend radii. Depth is measured from the outer surface. Projected overlap is geometric. Enter a measured cross fraction or fit one in Lab validation. Mode overlap estimates forward exchange for near-parallel matched guides. The scatter slope must come from measurements.</p>
 <h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. Output 1 follows fiber 1. The split normalizes useful output only. Efficiency is total output divided by input. It does not measure prediction accuracy.</p>
 <p>Manufacturing losses defaults to Automatic. Measure the taper shoulders or polished finish. Select Mated ends to model alignment and gaps. Manual retains lead attenuation, bends and measured allowances. Fit remaining loss only. No backward propagation is simulated.</p>
-<p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)
+<p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)}
 controls()
 route()

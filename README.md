@@ -10,6 +10,13 @@ The executable is unsigned. Windows may show a publisher warning. Download only 
 
 Saved runs belong to the browser profile and local address. Use **Export → Configuration and results · JSON** to move a run to another PC or browser.
 
+### Your first simulation
+
+1. Choose **Take a tour** on the home page or **Start tour** when you first enter the studio. Use **Previous** and **Next** or the arrow keys to move between tips. Press **Esc** to leave. **Guide** replays the tour for the current workspace and includes a **Reference** link.
+2. In **Parameters**, try the example as supplied or set **Input power A** to 10 mW. Select **Run simulation**.
+3. Read the two output powers and the largest loss. **Output split** describes how the delivered power divides between the outputs. **Power efficiency** tells you how much of the input reached them.
+4. Close the summary to explore the animation, chart and loss budget. **Summary** in Simulator reopens the latest result. Changing a selector updates the calculation quietly.
+
 **Research prototype.** Defaults are illustrative. Automated tests check the implementation. No fabricated coupler has been validated with this software.
 
 ### Comparing published measurements

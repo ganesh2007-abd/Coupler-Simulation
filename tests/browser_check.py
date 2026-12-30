@@ -34,10 +34,24 @@ def check(page):
     click("#pauseArt")
     assert loc("#pauseArt").get_attribute("aria-label") == "Play light animation"
     click(".hero-links .start")
+    click("#beginTour")
+    assert page.is_disabled("#prevTip")
+    click("#nextTip")
+    assert "inputs" in page.inner_text("#tipTitle")
+    page.keyboard.press("ArrowRight")
+    assert "joint" in page.inner_text("#tipTitle")
+    click("#prevTip")
+    assert "inputs" in page.inner_text("#tipTitle")
+    click("#skipTour")
+    page.wait_for_selector("#tour",state="detached")
     assert page.is_visible("#controls") and not page.is_visible("main")
     assert page.is_visible("#setupTitle") and page.is_visible(".setup-wave")
     assert loc(".number").first.evaluate("e=>getComputedStyle(e).colorScheme") == "dark"
     page.fill('[name="power1"]',"2")
+    click("#guide")
+    page.keyboard.press("Escape")
+    assert page.input_value('[name="power1"]') == "2"
+    assert not page.is_visible("#tour")
     run_and_review()
     ready()
     assert not page.is_visible(".setup-wave")
@@ -70,6 +84,7 @@ def check(page):
     for method, term in (("fusion","Taper mode leakage"),("polish","Surface scattering")):
         click(f'[data-value="{method}"]')
         ready()
+        assert not page.is_visible("dialog[open]")
         assert term in page.inner_text(".budget")
         assert "µW" in page.inner_text(".lost-power")
         estimated = float(page.inner_text(".power-efficiency").split("%")[0])
@@ -483,6 +498,9 @@ def check(page):
         click('summary:has-text("Measured loss allowances")')
     page.fill('[name="reflection"]',"100")
     run_and_review()
+    click("#summary")
+    assert "No output to split" in page.inner_text("#snapshot")
+    click("#close")
     ready()
     seek(900)
     assert loc("#guided span").all_text_contents()==["0.000","0.000"]
@@ -539,6 +557,23 @@ def check(page):
     click(".hero-links .start")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert loc("#controls").evaluate("el=>getComputedStyle(el).animationName") == "none"
+    assert not page.is_visible("#welcome")
+    click("header .brand")
+    click("#startTour")
+    total = int(page.inner_text("#tipCount").split()[-1])
+    assert total >= 7
+    for step in range(total):
+        assert loc("#spot").evaluate("""spot=>{
+            const s=spot.getBoundingClientRect(), c=document.querySelector('#coach').getBoundingClientRect()
+            return s.height>0 && s.width>0 && c.right<=innerWidth && c.bottom<=innerHeight &&
+                   (s.top>=c.bottom || s.bottom<=c.top || s.left>=c.right || s.right<=c.left)
+        }""")
+        click("#nextTip")
+    page.wait_for_selector("#tour",state="detached")
+    click("#guide")
+    click("#reference")
+    assert page.inner_text("#dialogTitle") == "Using Coupler Studio"
+    click("#close")
     assert not errors, errors
 
 

@@ -27,3 +27,47 @@ dialog:has(#snapshot) #dialogTitle:before{content:"✓";color:#82f5ca;background
  .actions button{padding:7px 8px}
  .loss-note .balance{flex-wrap:wrap;gap:2px 8px}
 }
+
+/* First visit and guided tours */
+#startTour{margin-top:12px;background:transparent;border:0;color:#c9c7df;padding:7px 15px;gap:5px;font-size:13px}
+#startTour b{color:#ccbcff;font-weight:600}
+#startTour:hover b{text-decoration:underline;text-underline-offset:4px}
+dialog:has(#welcome){width:min(450px,94vw);background:radial-gradient(ellipse at 60% 20%,#312752,transparent 70%),#151526}
+dialog:has(#welcome) #dialogTitle{font-size:clamp(19px,5vw,24px);letter-spacing:-.04em;margin:0 22px 18px 0}
+#welcome svg{width:100%;fill:none;stroke:var(--cyan);stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #6cc7ff70)}
+#welcome path+path{stroke:var(--amber)}
+#welcome p,#coach p{font-size:15px;line-height:1.54;margin:12px 0;color:#d2d1e6}
+#welcome b{color:#fff}
+#welcome>div{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
+#dismissWelcome,#prevTip{background:none;border-radius:22px}
+#tour .primary:hover,#welcome .primary:hover,#snapshot .primary:hover{background:#d3c6ff;color:#150f2c}
+#tour{width:100%;height:100%;max-height:none;max-width:none;inset:0;margin:0;padding:0;overflow:hidden;border:none;border-radius:0;background:transparent;animation:none;color:var(--ink)}
+#tour::backdrop{background:none;backdrop-filter:none}
+body:has(#tour[open]){overflow:hidden}
+body:has(#tour[open]) :is(#view>*,.metric,#controls,#controls details,.railhead){animation:none!important}
+#spot{position:absolute;border-radius:12px;border:2px solid #c4adff;box-shadow:0 0 0 200vmax #030412bf,0 0 22px #ab87ff7d}
+#coach{position:absolute;width:min(370px,100% - 20px);max-height:calc(100% - 20px);overflow:auto;padding:20px 22px;border:1px solid #736493;border-radius:18px;background:radial-gradient(ellipse at top left,#302853,transparent 72%),#19182c;box-shadow:0 15px 45px #01010ecc}
+.coach-row,.coach-row>span{display:flex;align-items:center;gap:8px}
+.coach-row>span{color:#c2b4ff;font-size:13px;font-weight:600}
+#skipTour,#reference{background:transparent;border:0;color:#c3bfd8;font-size:13px;padding:5px 0}
+#skipTour{margin-left:auto}
+#reference{margin-right:auto}
+#skipTour:hover,#reference:hover{color:white;text-decoration:underline}
+#coach h2{font-size:21px;letter-spacing:-.03em;margin:11px 0 7px}
+#coach p{margin:0 0 15px;font-size:14px}
+#tipCount{font-size:12px;font-variant-numeric:tabular-nums}
+.progress-track{flex:1;background:#ffffff1a;height:4px;border-radius:4px;overflow:hidden}
+.progress-track div{height:100%;background:linear-gradient(90deg,#ae92ff,#70daff)}
+.coach-row:last-child{margin-top:17px}
+@media(prefers-reduced-motion:no-preference){
+ #spot{transition:top .22s,left .22s,width .22s,height .22s}
+ .progress-track div{transition:width .2s}
+ #coach{animation:enter .28s var(--ease) backwards}
+}
+@media(max-width:385px),(max-height:500px){
+ #coach{padding:12px 14px}
+ #coach button{font-size:13px;padding:8px 11px}
+ #coach h2{font-size:18px;margin-top:5px}
+ #coach p{font-size:13px;margin-bottom:9px}
+ .coach-row:last-child{margin-top:10px}
+}
