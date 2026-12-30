@@ -1,5 +1,5 @@
 import {$,all,icon,labels,api,esc,modal,toast,csv,download,upload,num} from './shared.js'
-import {render,table} from './results.js'
+import {render,table,showSummary} from './results.js'
 import {formulas} from './formulas.js'
 import {landing} from './landing.js'
 import {geometry,wireGeometry} from './geometry.js'
@@ -54,6 +54,7 @@ $('#nav').insertAdjacentHTML('beforeend','<button id="morePages" aria-expanded="
 const morePages=$('#morePages')
 morePages.onclick=()=>morePages.setAttribute('aria-expanded',String(morePages.getAttribute('aria-expanded')!=='true'))
 $('#close').onclick=()=>$('dialog').close()
+$('#summary').onclick=()=>showSummary(last)
 function field(k){
   const data=schema.fields[k],opts=schema.choices[k],v=draft[k]
   const control=opts?`<select name="${k}">${opts.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`:
@@ -168,7 +169,7 @@ function changed(){
   dirty=true
   status('Inputs changed')
   $('#alert').hidden=true
-  $('#save').disabled=$('#export').disabled=true
+  $('#summary').disabled=$('#save').disabled=$('#export').disabled=true
   $('#view').classList.add('stale')
   $('#view').inert=true
 }
@@ -193,13 +194,14 @@ async function run(restart=false,target,process=false){
     if(current!==seq)return
     last={params,result,time:new Date().toISOString(),units:Object.fromEntries(Object.entries(schema.fields).map(([k,v])=>[k,v[3]]))}
     dirty=false
-    $('#save').disabled=$('#export').disabled=false
+    $('#summary').disabled=$('#save').disabled=$('#export').disabled=false
     $('#view').classList.remove('stale')
     $('#view').inert=false
     const destination=target??(page===4?4:page===5&&!restart?5:0)
     if(destination===5&&page===5){status('Ready');return}
     show(destination,restart,process)
     if(restart&&matchMedia('(max-width:800px)').matches)$(destination===4?'#formulas':'#geometry').scrollIntoView({block:'start'})
+    if(restart)showSummary(last,true)
   }catch(e){
     if(current!==seq)return
     status('Check inputs')
@@ -224,6 +226,7 @@ function visit(i,method){
   else show(i)
 }
 function route(){
+  $('dialog[open]')?.close()
   const hash=location.hash.slice(1)
   const i=routes.indexOf(hash)
   if(i!==-1){visit(i);return}

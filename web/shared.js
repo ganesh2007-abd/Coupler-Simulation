@@ -58,7 +58,7 @@ export function csv(name,rows){
   download(name+'.csv',[Object.keys(rows[0]),...rows.map(Object.values)].map(line=>line.map(quote).join(',')).join('\r\n'),'text/csv')
 }
 export function modal(title,body){
-  $('#dialogbody').innerHTML=`<h2>${esc(title)}</h2>${body}`
+  $('#dialogbody').innerHTML=`<h2 id="dialogTitle">${esc(title)}</h2>${body}`
   $('dialog').showModal()
 }
 let timer

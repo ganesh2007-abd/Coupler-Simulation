@@ -6,6 +6,7 @@
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="landing.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="help.css">
 <script type="module" src="app.js"></script>
 </head>
 <body data-screen="home">
@@ -76,10 +77,10 @@
 <form id="controls"></form>
 <div class="runbox"><span id="setupSummary"></span><div role="alert" id="alert" hidden></div><button class="primary" id="run" type="submit" form="controls">Run simulation</button></div>
 </aside>
-<main><div class="title"><h1 id="title">Simulation workspace</h1><span id="status">Starting…</span><div class="actions"><button id="save">Save run</button><button id="export">Export</button></div></div>
+<main><div class="title"><h1 id="title">Simulation workspace</h1><span id="status">Starting…</span><div class="actions"><button id="summary">Summary</button><button id="save">Save run</button><button id="export">Export</button></div></div>
 <div id="view"></div><div id="paper"></div></main>
 </div>
-<dialog><div id="dialogbody"></div><button id="close" aria-label="Close">×</button></dialog>
+<dialog aria-labelledby="dialogTitle"><div id="dialogbody"></div><button id="close" aria-label="Close">×</button></dialog>
 <div id="toast" role="status" hidden></div>
 <input id="upload" type="file" hidden>
 </body></html>

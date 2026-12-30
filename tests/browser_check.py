@@ -15,6 +15,17 @@ def check(page):
     loc = page.locator
     click = page.click
 
+    def run_and_review():
+        click("#run")
+        page.wait_for_selector("dialog[open] #snapshot")
+        assert page.inner_text("#dialogTitle") == "Simulation complete"
+        if page.is_visible(".metrics"):
+            assert page.inner_text(".lost-power").removesuffix(" lost") in page.inner_text(".loss-note")
+            assert page.inner_text(".power-efficiency").split()[0] in page.inner_text("#snapshot")
+            for i, power in enumerate(loc(".port-pair strong").all_inner_texts()):
+                assert abs(float(power.split()[0])-float(page.inner_text(f".port{i} strong").split()[0])) < .00051
+        click("#seeRun")
+
     def ready():
         page.wait_for_selector("#status.ok")
         assert page.is_visible("#drawing")
@@ -27,9 +38,13 @@ def check(page):
     assert page.is_visible("#setupTitle") and page.is_visible(".setup-wave")
     assert loc(".number").first.evaluate("e=>getComputedStyle(e).colorScheme") == "dark"
     page.fill('[name="power1"]',"2")
-    click("#run")
+    run_and_review()
     ready()
     assert not page.is_visible(".setup-wave")
+    click("#summary")
+    assert "2 mW in" in page.inner_text(".run-context")
+    page.keyboard.press("Escape")
+    assert not page.is_visible("#snapshot")
     assert loc("#chart").evaluate("""chart => {
         const curves = chart.querySelectorAll('polyline')
         const dots = chart.querySelectorAll('.legend i')
@@ -50,7 +65,7 @@ def check(page):
     assert page.input_value('[name="power1"]')=="2"
     assert page.is_visible('.lossMode [data-value="Automatic"].active')
     page.fill('[name="power1"]',"10")
-    click("#run")
+    run_and_review()
     ready()
     for method, term in (("fusion","Taper mode leakage"),("polish","Surface scattering")):
         click(f'[data-value="{method}"]')
@@ -68,7 +83,7 @@ def check(page):
     page.select_option('[name="ends"]',"Mated ends")
     ready()
     page.fill('[name="endGap"]',"2")
-    click("#run")
+    run_and_review()
     ready()
     assert "End reflection" in page.inner_text(".budget")
     click("#reset")
@@ -76,19 +91,19 @@ def check(page):
     # Exercise the optional measured joint allowance in the loss callouts.
     click('#controls summary:has-text("Measured loss allowances")')
     page.fill('[name="radiation"]', "0.08")
-    click("#run")
+    run_and_review()
     ready()
     click('#controls summary:has-text("Fiber loss geometry")')
     baseline = float(page.inner_text(".port0 strong").split()[0])
     page.fill('[name="bendRadius1"]', "15")
     page.fill('[name="bendTurns1"]', "2")
-    click("#run")
+    run_and_review()
     ready()
     assert "Ideal step-index LP01 macrobend estimate" in page.inner_text("#view")
     assert float(page.inner_text(".port0 strong").split()[0]) < baseline
     page.fill('[name="bendRadius1"]', "0")
     page.fill('[name="bendTurns1"]', "0")
-    click("#run")
+    run_and_review()
     ready()
     def seek(pos):
         loc("#position").evaluate("""(el,p)=>{
@@ -194,7 +209,7 @@ def check(page):
     page.select_option('[data-unit="power1"]',"dBm")
     assert page.input_value('[name="power1"]') == "0"
     page.fill('[name="power1"]',"10")
-    click("#run")
+    run_and_review()
     ready()
     assert "10.000 mW" in page.inner_text("#geometry")
 
@@ -224,7 +239,7 @@ def check(page):
     assert "sin²" in page.inner_text(".eq-reference")
     click("#moreTab")
     page.fill('[name="power1"]', "0")
-    click("#run")
+    run_and_review()
     page.wait_for_selector("#view:not(.stale) #formulas")
     assert page.is_visible("#worked")
     assert "Input 1 mW" in page.inner_text("#worked")
@@ -251,7 +266,7 @@ def check(page):
     page.fill('[name="zone"]', "3")
     page.fill('[name="speed"]', "0.5")
     page.fill('[name="duration"]', "20")
-    click("#run")
+    run_and_review()
     ready()
     assert "13 mm" in page.inner_text("#view")
     click('[data-value="polish"]')
@@ -275,7 +290,7 @@ def check(page):
     click("#backLab")
     click('nav button:has-text("Simulator")')
     page.fill('[name="angle"]', "0")
-    click("#run")
+    run_and_review()
     ready()
     assert "LP01 mode overlap" in page.inner_text("#view")
     check_formulas("Side-polished")
@@ -290,7 +305,7 @@ def check(page):
     ready()
     page.fill('[name="phase"]', "90")
     assert page.is_disabled("#save")
-    click("#run")
+    run_and_review()
     ready()
     check_formulas("φ = 90°")
     assert "Single input only" in page.inner_text("#worked")
@@ -299,7 +314,7 @@ def check(page):
     if not page.is_visible('[name="radiation"]'):
         click('#controls summary:has-text("Measured loss allowances")')
     page.fill('[name="radiation"]', "0.08")
-    click("#run")
+    run_and_review()
     ready()
     # Manufacturing is independent of the optical playback. Exercise
     # the fused sequence in full screen, then change method in place.
@@ -406,10 +421,11 @@ def check(page):
     page.fill('[name="depth1"]', "61")
     click("#run")
     page.wait_for_selector("#alert")
+    assert not page.is_visible("#snapshot")
     assert "core" in page.inner_text("#alert")
     click('[data-value="1×2"]')
     page.fill('[name="depth1"]', "55")
-    click("#run")
+    run_and_review()
     ready()
     seek(490)
     assert loc("#guided span").last.text_content()=="0.000"
@@ -466,7 +482,7 @@ def check(page):
     if not page.is_visible('[name="reflection"]'):
         click('summary:has-text("Measured loss allowances")')
     page.fill('[name="reflection"]',"100")
-    click("#run")
+    run_and_review()
     ready()
     seek(900)
     assert loc("#guided span").all_text_contents()==["0.000","0.000"]

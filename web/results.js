@@ -1,16 +1,47 @@
-import {icon,$,num,fixed,esc,efficiency,lossPower} from './shared.js'
+import {icon,$,num,fixed,esc,efficiency,lossPower,modal} from './shared.js'
 import {geometry,wireGeometry} from './geometry.js'
 import {chart} from './chart.js'
 
 export function table(rows){
   return `<div class="scroll"><table><thead><tr>${Object.keys(rows[0]).map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${Object.values(row).map(x=>`<td>${typeof x==='number'?num(x,5):esc(x??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
+function lossBreakdown(r){
+  const losses=Object.entries(r.budget).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])
+  return {losses,lost:losses.reduce((s,l)=>s+l[1],0)}
+}
+export function showSummary({params:c,result:r},fresh=false){
+  const {losses,lost}=lossBreakdown(r)
+  const total=r.outputs[0]+r.outputs[1]
+  const split=r.split==null?'No output to split':fixed(r.split,2)+'% / '+fixed(100-r.split,2)+'%'
+  const play=$('#toggleLight')
+  const hold=fresh&&play?.title==='Pause light'&&play.getClientRects().length
+  if(hold)play.click()
+  modal(fresh?'Simulation complete':'Run summary',`
+    <div id="snapshot">
+      <div class="run-context">${esc(c.ports)} · ${c.method==='fusion'?'Fused taper':'Side-polished'} · ${num(c.wave)} nm · ${num(r.input,5)} mW in</div>
+      <div class="port-pair">${r.outputs.map((p,i)=>`<div><span>Output ${i+1}</span><strong>${num(p,5)} <small>mW</small></strong></div>`).join('')}</div>
+      ${r.split==null?'':`<div class="ratio"><div style="width:${r.split}%"></div></div>`}
+      <div class="balance"><span>Output split</span><b>${split}</b></div>
+      <div class="balance"><span>Total output</span><b>${num(total,5)} mW</b></div>
+      <div class="balance"><span>Power efficiency</span><b>${efficiency(r.efficiency)}</b></div>
+      <div class="loss-note">
+        <div class="balance"><span>${icon('loss')} Power lost</span><b>${lossPower(lost)} · ${r.excess==null?'∞':num(r.excess,5)} dB</b></div>
+        ${losses.length?`Largest loss · ${esc(losses[0][0])} (${lossPower(losses[0][1])})`:'No loss predicted with these inputs.'}
+      </div>
+      <p>${c.method==='polish'&&!c.curve&&c.polishModel!=='Mode overlap'?'The split uses your supplied cross transfer. ':''}Efficiency is the share of input power reaching both outputs. Check predictions against meter readings.</p>
+      <button id="seeRun" class="primary" autofocus>${$('#formulas')?'Back to formulas':'View results'} <span aria-hidden="true">→</span></button>
+    </div>`)
+  const dialog=$('dialog')
+  $('#seeRun').onclick=()=>dialog.close()
+  if(hold)dialog.addEventListener('close',()=>{
+    if(play.isConnected&&play.title==='Play light')play.click()
+  },{once:true})
+}
 export function render(c,r,restart,initialView){
   const g=r.geometry, fusion=!!r.trace
   if(fusion)c={...c,...g.dimensions}
   const tiles=r.outputs.map((p,i)=>`<article class="metric port${i}"><label><i></i>Output ${i+1}</label><strong>${fixed(p)} <small>mW</small></strong><span>${p?fixed(10*Math.log10(p),2):'−∞'} dBm</span></article>`).join('')
-  const losses=Object.entries(r.budget).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])
-  const lost=losses.reduce((s,l)=>s+l[1],0)
+  const {losses,lost}=lossBreakdown(r)
   const auto=g.automatic
   const estimate=!auto?'Manual allowances':fusion?
     'Taper estimate · '+num(auto.shoulderMm)+' mm per shoulder · '+num(c.waistRms)+' nm waist RMS':

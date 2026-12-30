@@ -1,0 +1,29 @@
+/* Run summary */
+body:not([data-screen=simulator]) #summary{display:none}
+[data-screen=simulator] .title{flex-wrap:wrap}
+#summary{color:var(--cyan);border-color:#55dbff40;background:#54dbff0a}
+dialog:has(#snapshot){width:min(480px,94vw);padding:clamp(18px,5vw,30px);background:radial-gradient(ellipse at top left,#302650,transparent 65%),#141424}
+dialog:has(#snapshot) #dialogTitle{font-size:clamp(18px,5vw,24px);letter-spacing:-.035em;margin:0 25px 6px 0}
+dialog:has(#snapshot) #dialogTitle:before{content:"✓";color:#82f5ca;background:#70ffd523;border-radius:50%;font-size:16px;text-align:center;line-height:28px;width:28px}
+#snapshot{font-variant-numeric:tabular-nums;color:var(--secondary)}
+.run-context,#snapshot p{color:#bab9d2;font-size:13px;line-height:1.5}
+.port-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 10px}
+.port-pair>div{--tone:var(--cyan);border-radius:13px;padding:clamp(10px,3vw,16px);background:color-mix(in srgb,var(--tone) 7%,#101222);border:1px solid color-mix(in srgb,var(--tone) 20%,transparent)}
+.port-pair>div+div{--tone:var(--amber)}
+.port-pair span{color:var(--tone);font-size:13px;font-weight:600}
+.port-pair strong{display:block;font-size:clamp(18px,5.3vw,26px);color:white;letter-spacing:-.035em;margin-top:5px;overflow-wrap:anywhere}
+.port-pair small{font-size:13px;font-weight:500;letter-spacing:0;color:var(--secondary)}
+#snapshot .ratio{height:7px;margin:0 0 7px}
+.balance{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}
+.balance b{color:var(--ink);font-weight:600;text-align:right}
+.loss-note{margin:10px 0 0;padding:13px 14px;font-size:13px;line-height:1.5;background:#ff979f0d;border:1px solid #ffacb22e;border-radius:12px}
+.loss-note .balance{font-size:14px;padding:0 0 3px}
+.loss-note span,.loss-note b{color:#ffb5b7}
+.loss-note span{display:flex;gap:6px;align-items:center;white-space:nowrap}
+#seeRun{width:100%;margin-top:4px;min-height:42px}
+#seeRun span{font-size:18px}
+@media(max-width:380px){
+ .actions{gap:4px}
+ .actions button{padding:7px 8px}
+ .loss-note .balance{flex-wrap:wrap;gap:2px 8px}
+}
