@@ -2,6 +2,14 @@
 
 A local optical workbench for 1×2 and 2×2 fiber couplers. Use measured dimensions to explore fused tapers, characterize side-polished crossings, study tolerances and compare predictions with optical power meters.
 
+**[Download Coupler Studio for Windows x64](https://github.com/ganesh2007-abd/Coupler-Simulation/releases/latest/download/CouplerStudio.exe)** · [Release notes and SHA-256 checksum](https://github.com/ganesh2007-abd/Coupler-Simulation/releases/latest)
+
+Double-click **CouplerStudio.exe**. The first launch can take a few seconds while it unpacks. Your default browser opens the simulator on this PC. Keep the small Coupler Studio window open. Use **Open in browser** to reopen the tab and **Exit** to stop the app. No Python, Git, installer or internet connection is required after downloading.
+
+The executable is unsigned. Windows may show a publisher warning. Download only from this repository's Releases page and check the file against the published checksum with `Get-FileHash .\CouplerStudio.exe -Algorithm SHA256` in PowerShell. Follow your organization's software policies.
+
+Saved runs belong to the browser profile and local address. Use **Export → Configuration and results · JSON** to move a run to another PC or browser.
+
 **Research prototype.** Defaults are illustrative. Automated tests check the implementation. No fabricated coupler has been validated with this software.
 
 ### Comparing published measurements
@@ -18,7 +26,7 @@ Run `python literature_check.py local/literature-inputs.json` with a local file 
 * [Shuai et al., Table 1 and Figs. 2–5](https://doi.org/10.1007/s11771-007-0050-z) provide a draw-speed comparison. One calibration row fixes κL and aggregate loss. A 1 mm equivalent length and the default wavelength are placeholders for specified κ. The original model treats speed as metadata. Conflicting caption losses are reported separately for the same devices.
 * [Uematsu et al., Fig. 11](https://doi.org/10.1109/JPHOT.2023.3293657) compare aligned polished fibers. The test checks the change in cross power divided by input when one radius changes. Fixed transfer cannot reproduce radius sensitivity. This comparison leaves a 90° crossing untested.
 
-## Start on Windows
+## Run from source on Windows
 
 Install 64-bit Python 3.12 with the Windows Python launcher. Double-click **start.cmd** or run `.\start.cmd` in PowerShell. First launch creates a project-local virtual environment and installs NumPy and SciPy from PyPI. Subsequent runs can work offline. Open [Coupler Studio](http://127.0.0.1:8766/) if the browser does not open. Keep the console open during use and press Ctrl+C to stop. Use `.\start.cmd --port 8770` if another application occupies the port.
 
@@ -82,6 +90,18 @@ print(s["best"])
 ```
 
 The server exposes GET `/schema`, JSON POST `/simulate`, `/study` and `/measure` with the Python keyword arguments. The UI streams study progress through `/study-stream`. At most two concurrent solver requests, 400 samples per study, 200 readings per comparison and 512,000 bytes per request. The optical engine is independent of the browser. Sparse mode results are cached in memory. A cancelled study stops as its client disconnects and a progress write fails.
+
+## Build the Windows executable
+
+For maintainers using 64-bit Python 3.12 on Windows, run the following in a clean checkout.
+
+```powershell
+py -3.12 -m venv local\windows-build
+.\local\windows-build\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-windows.txt
+.\local\windows-build\Scripts\python.exe build_windows.py
+```
+
+The build creates `dist\CouplerStudio.exe` and `dist\CouplerStudio.exe.sha256`. Only the executable is needed to run the application. Third-party notices are available from the launcher. The default local port is 8766. If another program occupies that port, the launcher can select a free one.
 
 ## Developer checks
 

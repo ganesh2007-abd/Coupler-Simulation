@@ -14,3 +14,5 @@ lab-data/
 reports/
 node_modules/
 .env*
+/build/
+/dist/
