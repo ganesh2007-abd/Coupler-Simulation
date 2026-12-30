@@ -8,10 +8,13 @@ landing()
 const schema=await api('schema')
 const defaults=schema.defaults
 Object.assign(labels,{lengthBias:'Optical length correction',polishModel:'Transfer model',scatterRate:'Scatter slope',thermo:'Index slope',
+  lossMode:'Loss model',ends:'Connections',shoulder:'Each taper shoulder',waistRms:'Waist RMS roughness',
+  correlation:'Roughness correlation length',filmExtinction:'Film extinction k',jointExtinction:'Added joint extinction k',
+  endOffset:'End offset',endTilt:'End tilt',endGap:'End air gap',matingMfd:'Mating mode diameter',
   speedRef:'Reference speed',heatRef:'Reference heat',speedGain:'κ vs speed',heatGain:'κ vs heat',
   speedLoss:'Loss vs speed',heatLoss:'Loss vs heat',processLoss:'Reference loss',pitchRatio:'Pitch / waist',gap:'Gap thickness'})
 let draft={...defaults}, last, page=-1, seq=0, dirty=false
-let opened=new Set(['Optical source','Fusion geometry','Polished joint'])
+let opened=new Set(['Optical source','Fusion geometry','Polished joint','Manufacturing losses'])
 const pages=['Simulator','Design studies','Lab validation','Saved runs','Formulas','Parameters','3D lab']
 const routes=['simulator','studies','lab','saved','formulas','parameters','model']
 const titles=['Simulation <em>workspace</em>',...pages.slice(1,6),'3D <em>lab</em>']
@@ -75,7 +78,7 @@ function geometryFields(c){
         hint('LP01 estimate for matched fibers near parallel. A 90° crossing needs measured transfer for quantitative use.'):
         hint('Set transfer from measurements. The 10% default is illustrative.')+field('cross'))
     return section('Polished joint','polish',transfer+fields('r1 r2 depth1 depth2 angle offset gap film')+
-      (overlap?fields('medium adhesive roughness scatterRate')+hint('Use the surrounding index for the gap. Surface loss equals scatter slope × RMS roughness² in µm. Enter a measured slope.'):''))
+      (overlap&&c.lossMode==='Manual'?fields('medium adhesive roughness scatterRate')+hint('Use the surrounding index for the gap. Surface loss equals scatter slope × RMS roughness² in µm. Enter a measured slope.'):''))
   }
   const hot=c.profile==='Hot-zone taper'
   let input=field('profile')
@@ -96,10 +99,31 @@ function processFields(c){
     field('lengthBias')+hint('Equivalent length changes the coupling phase, leaving measured dimensions intact. Fit on a separate reference under Lab validation. Use zero for uncalibrated runs.')+
     hint('Optional local slopes from your own runs. Zero disables a correction. κ slopes are percent changes per unit. Process loss is additional to the loss settings.')+
     fields((hot?'':'speed ')+'speedRef speedGain speedLoss furnace heatRef heatGain heatLoss processLoss')):''
-  const record=fusion?(hot?'cooling':'zone duration pull cooling'):c.polishModel==='Mode overlap'?'':'roughness adhesive medium'
+  const record=fusion?(hot?'cooling':'zone duration pull cooling'):c.polishModel==='Mode overlap'||c.lossMode==='Automatic'?'':'roughness adhesive medium'
   return slopes+section('Process record','file',fields('temperature thermo')+
     hint('Index slope shifts both glass indices from 20 °C. The fields below are for lab records only.')+
     fields('material polarization notes')+(record?fields(record):''))
+}
+function lossControls(c){
+  const auto=c.lossMode==='Automatic', fusion=c.method==='fusion'
+  let content=segment('lossMode',['Automatic','Manual'])
+  if(!auto)return section('Manufacturing losses','meter',content+
+    hint('Automatic estimates are off. Fiber attenuation, lead bend geometry and any measured allowances still apply.'))
+  content+=hint('Estimates use example dimensions until you replace them with measurements. Direct loss allowances are optional and additive.')
+  if(fusion){
+    content+=(c.profile.endsWith('taper')?hint('Uses each shoulder from the taper geometry.'):field('shoulder')+
+      hint('Measure one transition from full diameter to the waist. This length sets leakage separately from the coupling profile.'))+
+      fields('waistRms correlation')+(c.solver==='Specified κ'?field('medium'):'')+
+      hint('Use surface profilometry for roughness. Zero waist roughness omits scattering. Pull speed changes hot-zone geometry. Furnace effects need calibration.')
+  }else{
+    content+=fields('roughness correlation medium adhesive filmExtinction')+
+      hint('Use measured face roughness and correlation length. Film extinction applies only to the layer covered by adhesive. A 90° split still needs measured transfer.')
+  }
+  content+=field('jointExtinction')+hint('Enter only extra material absorption using the imaginary index k at the launch wavelength. Zero means no extra absorption.')+
+    field('ends')
+  if(c.ends==='Mated ends')content+=fields('endOffset endTilt endGap matingMfd')+
+    hint('One identical connection at each end. Zero mating mode diameter matches the fiber. A positive gap adds reflection and diffraction.')
+  return section('Manufacturing losses','meter',content)
 }
 function controls(){
   let c=draft,f=c.method==='fusion',dual=c.ports==='2×2',waist=c.solver==='Waist modes'
@@ -108,11 +132,13 @@ function controls(){
     section('Optical source','source',field('wave')+segment('wave',[850,1310,1490,1550,1625])+(dual?field('launch'):'')+
       (c.launch==='B'?'':field('power1'))+(c.launch==='A'?'':field('power2'))+(c.launch==='Coherent'?field('phase'):'') )+
     geometryFields(c)+
+    lossControls(c)+
     section('Fiber properties','fiber',fields('length1 length2 core1 core2 clad1 clad2 dispersion ncore1 ncore2 nclad1 nclad2')+hint(c.dispersion==='Fixed'?'Step-index leads. Indices remain fixed in wavelength sweeps.':'Enter both indices at 1550 nm. Applies the change in fused silica index at 20 °C to both.'))+
     section('Fiber loss geometry','loss',fields('atten1 atten2 bendRadius1 bendTurns1 bendRadius2 bendTurns2')+
       hint('Attenuation uses unprocessed length. Bend loss estimates an ideal step-index fiber from radius and full turns. Set both to zero when no bend is modeled. Check against measured bend-loss data for your fiber.'))+
     section('Measured loss allowances','meter',fields('connector1 connector2 bend1 bend2 radiation absorption reflection'+(!f&&c.curve?'':' other'))+
-      hint('Optional measured allowances. The bend allowance adds to the calculated macrobend term. Avoid counting the same loss twice.'))+
+      (!f&&c.lossMode==='Automatic'?field('scatterRate')+hint('A positive scatter slope replaces the calculated surface scattering and guided backscatter.'):'')+
+      hint('Only enter additional losses here. Do not count any loss that is already modeled.'))+
     (f?section('Solver settings','controls',field('solver')+(waist?fields('medium grid'):field('kappa'))+field('detune')+hint('Scalar model with a single pair of forward channels.')):'')+
     processFields(c)
   if($('#clearcurve'))$('#clearcurve').onclick=()=>{draft.curve=null;controls();run()}
@@ -124,6 +150,9 @@ function controls(){
   all('[data-key]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.key
     if(k==='wave')delete displayUnits.wave
+    if(k==='lossMode'&&draft.curve&&draft.lossMode!==b.dataset.value){
+      toast('Clear the measured curve before changing loss models.');return
+    }
     draft[k]=k==='wave'?+b.dataset.value:b.dataset.value
     controls();run()
   })
@@ -181,6 +210,7 @@ async function run(restart=false,target,process=false){
 }
 async function apply(params){
   const merged={...defaults,...params}
+  if(!Object.hasOwn(params,'lossMode'))merged.lossMode='Manual'
   await api('simulate',{params:merged})
   draft=merged;controls();await run()
 }
@@ -283,7 +313,7 @@ function saved(){
   })
 }
 function summary({name,params:c,result:r}){
-  return {Name:name,Method:names[c.method],Ports:c.ports,nm:c.wave,'Input (mW)':r.input,'Out 1 (mW)':r.outputs[0],'Out 2 (mW)':r.outputs[1],'Split 1 (%)':r.split,'Excess (dB)':r.excess}
+  return {Name:name,Method:names[c.method],Ports:c.ports,Losses:c.lossMode??'Manual',nm:c.wave,'Input (mW)':r.input,'Out 1 (mW)':r.outputs[0],'Out 2 (mW)':r.outputs[1],'Split 1 (%)':r.split,'Excess (dB)':r.excess,'Efficiency (%)':r.efficiency,'Lost (mW)':Object.values(r.budget).reduce((a,b)=>a+b,0)}
 }
 const json=obj=>download('coupler-run.json',JSON.stringify(obj,null,2),'application/json')
 $('#export').onclick=()=>{
@@ -304,7 +334,8 @@ $('#export').onclick=()=>{
 $('#guide').onclick=()=>modal('Using Coupler Studio',`<p>Start with the example, replace dimensions and loss allowances, then select <b>Run simulation</b>. Open Design studies for sweeps or Lab validation for measurements.</p>
 <h3>Fused taper</h3><p>Enter the active join length, individual waist lobe diameter and center spacing. The symmetric scalar solver estimates κ from even and odd modes. Use specified κ for externally characterized or asymmetric devices. Δβ is the differential propagation constant in the join. Exponential taper solves both transitions. Hot-zone taper estimates dimensions using a constant heated length. Furnace temperature and speed corrections need calibrated slopes.</p>
 <h3>Side-polished joint</h3><p>r₁ and r₂ are longitudinal bend radii. Depth is measured from the outer surface. Projected overlap is geometric. Enter a measured cross fraction or fit one in Lab validation. Mode overlap estimates forward exchange for near-parallel matched guides. The scatter slope must come from measurements.</p>
-<h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. The relative phase is specified at the join. Output 1 follows fiber 1. The split normalizes useful output only. Insertion loss uses the launched power for a single active input. Losses are allowances, with reflection specified at the joint and no modeled return path.</p>
+<h3>Power and loss</h3><p>1×2 assumes a terminated second input. For 2×2 select A, B or simultaneous inputs. Output 1 follows fiber 1. The split normalizes useful output only. Efficiency is total output divided by input. It does not measure prediction accuracy.</p>
+<p>Manufacturing losses defaults to Automatic. Measure the taper shoulders or polished finish. Select Mated ends to model alignment and gaps. Manual retains lead attenuation, bends and measured allowances. Fit remaining loss only. No backward propagation is simulated.</p>
 <p>Use Guide alongside docs/MODELS.md in the repository. No full-wave, thermal, polarization-resolved or multimode prediction is made.</p>`)
 controls()
 route()

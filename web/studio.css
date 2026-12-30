@@ -133,6 +133,12 @@
  .ratio div,.bars div div{background:var(--cyan);border-color:#171529}
  .loss div{background:#ffffff0e}
  .loss i{background:linear-gradient(90deg,#826bfb,#cbacff)}
+ .budget .loss{grid-template-columns:minmax(0,1fr) 15% minmax(94px,auto);gap:7px}
+ .metric .lost-power{color:#ffc0ab;font-weight:500}
+ .lossMode{grid-column:1/-1;max-width:440px;width:100%}
+ .lossMode button{gap:7px}
+ .lossMode .active:before{content:"";width:7px;height:7px;border-radius:50%;background:#bcaaff}
+ .lossMode [data-value=Automatic].active:before{background:#67f2cf;box-shadow:0 0 9px #67f2cf77}
  .sum b{color:#cebfff}
  .plot text{fill:var(--secondary)}
  .plot path{stroke:#ffffff22}

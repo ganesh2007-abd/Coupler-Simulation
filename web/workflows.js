@@ -55,6 +55,11 @@ function study(last,apply,schema){
   const c=last.params, fusion=c.method==='fusion'
   const curve=!fusion&&c.curve
   const vars=(fusion?[...(c.profile==='Hot-zone taper'?['wave','medium','zone','pull','pitchRatio','duration']:['join',...(c.solver==='Waist modes'?['wave','waist','pitch','medium']:['kappa']),...(c.profile==='Exponential taper'?['transition']:[])]),'detune','speed','temperature','furnace']:curve?[curve.axis]:['angle','r1','r2','depth1','depth2','offset','gap',...(c.polishModel==='Mode overlap'?['film','wave','roughness']:['cross'])]).concat(['length1','length2','radiation','bend1','connector2'],curve?[]:['other'])
+  if(c.lossMode==='Automatic'&&!curve){
+    const physical=['jointExtinction','correlation',...(fusion?['waistRms',...(c.profile.endsWith('taper')?[]:['shoulder'])]:['roughness','film','filmExtinction','wave'])]
+    if(c.ends==='Mated ends')physical.push('endOffset','endTilt','endGap','matingMfd')
+    vars.push(...physical.filter(k=>!vars.includes(k)))
+  }
   const label=k=>labels[k]+' ('+(schema.fields[k][3]||'index')+')'
   const axis=(id,optional)=>`<div class="inputs"><label>${optional?'Second variable':'First variable'}<select name="${id}">${optional?'<option value="">None</option>':''}${vars.map(k=>`<option value="${k}">${label(k)}</option>`).join('')}</select></label><div id="${id}bounds" class="inputs"></div></div>`
   $('#view').innerHTML=`<article class="panel"><h2>${icon('studies')}Parameter study</h2>
@@ -73,6 +78,7 @@ function study(last,apply,schema){
       if(k==='wave'){low=1260;high=1650}
       if(k==='angle'){low=0;high=90}
       if(k==='medium')high=1.4
+      if(k==='jointExtinction'||k==='filmExtinction')high=Math.max(v,1e-7)
       if(k==='depth1'||k==='depth2')high=(c['clad'+k.at(-1)]-c['core'+k.at(-1)])/2
       if(v<0)[low,high]=[high,low]
       if(curve&&k===curve.axis){low=curve.points[0][0];high=curve.points.at(-1)[0]}

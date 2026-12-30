@@ -1,4 +1,4 @@
-import {esc,fixed,icon,labels} from './shared.js'
+import {esc,fixed,icon,labels,efficiency} from './shared.js'
 
 // Keep full precision until display, including close supermode indices.
 const val=(x,digits=8)=>String(Number(x.toPrecision(digits)))
@@ -119,7 +119,7 @@ function polish(c,r,cross){
       ['Center coupling',`κ(0) · u² = ${val(o.u2)} · h(0) = ${val(Math.hypot(g.normal,c.offset))} µm`,val(o.centerKappa)+' rad/µm'],
       ['Integrated phase',`Φ = ∫ κ(z) dz · −${val(o.limit)} to ${val(o.limit)} µm`,val(g.phaseRad)+' rad'],
       ['Cross fraction',`C = sin²(${val(g.phaseRad)})`,val(cross)],
-      ['Surface scattering',`${c.scatterRate} × (${c.roughness} / 1000)²`,val(g.processDb??0)+' dB']
+      ['Calibrated scatter term',`${c.scatterRate} × (${c.roughness} / 1000)²`,val(g.processDb??0)+' dB']
     )
     if(c.angle>5)note='This angle is outside the near-parallel overlap model. Use measured transfer.'
   }else if(c.curve){
@@ -146,13 +146,16 @@ function leads(c,r){
     const km=(length-span/1000)/1000
     const attenuation=c['atten'+n], connector=c['connector'+n], bend=c['bend'+n]
     const computedBend=r.bendLoss?.[i]??0
-    const loss=km*attenuation+connector+bend+computedBend
+    const extra=Object.entries(g.automatic?.paths??{})
+    const endLoss=sum(extra.map(([,pair])=>pair[i]))
+    const loss=km*attenuation+connector+bend+computedBend+endLoss
     items.push(
       [`Fiber ${n} · unprocessed`,`(${length} − ${val(span)} / 1000) / 1000`,val(km)+' km'],
       [`Attenuation ${n}`,`${attenuation} × ${val(km)}`,val(attenuation*km)+' dB'],
       [`Bend length ${n}`,`2π × ${c['bendRadius'+n]} × ${c['bendTurns'+n]}`,val(r.bendDetails?.[i]?.bentLengthMm??0)+' mm'],
       [`Macrobend ${n}`,`(10 / ln 10) × ${val(r.bendDetails?.[i]?.gamma??0)} × ${val((r.bendDetails?.[i]?.bentLengthMm??0)*1000)}`,val(computedBend)+' dB'],
-      [`Loss · both leads ${n}`,`${val(attenuation*km)} + ${connector} + ${bend} + ${val(computedBend)}`,val(loss)+' dB'],
+      ...extra.map(([name,pair])=>[name+' '+n,`2 × ${val(pair[i]/2)}`,val(pair[i])+' dB']),
+      [`Loss · both leads ${n}`,`${val(attenuation*km)} + ${connector} + ${bend} + ${val(computedBend)} + ${val(endLoss)}`,val(loss)+' dB'],
       [`One lead · g${n===1?'₁':'₂'}`,`10<sup>−${val(loss)} / 20</sup>`,val(f.leadGain[i])],
       [`At joint · input ${i?'B':'A'}`,`${val(f.launch[i])} × ${val(f.leadGain[i])}`,power(f.entry[i])]
     )
@@ -226,8 +229,16 @@ function transmission(c,r){
 
 function output(c,r){
   const f=r.flow, g=r.geometry
-  const parts=[c.radiation,c.absorption,g.other??c.other,g.processDb??0]
+  const automatic=g.automatic, contributions=Object.entries(automatic?.joint??{})
+  const parts=[c.radiation,c.absorption,g.other??c.other,g.processDb??0,...contributions.map(([,v])=>v)]
   const items=[
+    ...contributions.map(([name,v])=>[name,
+      name==='Taper mode leakage'?`LP₀₁ → LP₀₂ · ${automatic.shoulderMm} mm per side · ${automatic.halfAngleDeg==null?'—':val(automatic.halfAngleDeg)}° mean half-angle`:
+      name==='Surface scattering'||name==='Guided backscatter'?`σ = ${c.method==='fusion'?c.waistRms:c.roughness} nm · L = ${c.correlation} µm`:
+      name==='Block curvature'?`Block radii ${c.r1}, ${c.r2} mm`:
+      name==='Film absorption'?`k = ${c.filmExtinction} · film ${c.film} µm`:
+      name==='Added absorption'?`k = ${c.jointExtinction} · λ = ${c.wave} nm`:
+      `α₁, α₂ = ${c.atten1}, ${c.atten2} dB/km`,val(v)+' dB']),
     ['Joint loss · dB',parts.map(x=>val(x)).join(' + '),val(sum(parts))+' dB'],
     ['With reflection',`G = (1 − ${c.reflection} / 100) × 10<sup>−${val(sum(parts))} / 10</sup>`,val(f.jointGain)]
   ]
@@ -252,7 +263,7 @@ function metrics(r){
     ['Total output',`${val(p1)} + ${val(p2)}`,power(total)],
     ['Splitting ratio',total?`100 × (${val(p1)}, ${val(p2)}) / ${val(total)}`:'Both outputs dark',
       total?`${fixed(r.split,1)} : ${fixed(100-r.split,1)}`:'—'],
-    ['Efficiency',`100 × ${ratio}`,fixed(r.efficiency,2)+'%'],
+    ['Efficiency',`100 × ${ratio}`,efficiency(r.efficiency)],
     ['Total lost',`${input} − ${val(total)}`,power(sum(Object.values(r.budget)))],
     ['Excess loss',`−10 log₁₀(${ratio})`,db(r.excess)]
   ]

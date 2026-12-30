@@ -156,7 +156,7 @@ def measurements(params, data, fit_length=False):
     for pos, group_samples in sorted(calibration.items()):
         transmission, coupled = np.mean(group_samples,axis=0)
         if not 1e-10 <= transmission <= 1+1e-9:
-            raise ValueError("Calibration requires gain or >100 dB loss. Check reference planes and fixed losses.")
+            raise ValueError("Calibration requires gain or >100 dB loss. Check reference planes and modeled losses. If fitting total joint loss, select Manual and clear overlapping allowances.")
         points.append([pos,float(min(1,transmission)),float(min(1,coupled))])
     if axis and calibration:
         fit["curve"] = dict(axis=axis,fixed=reference(c,axis),points=points)

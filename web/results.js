@@ -1,4 +1,4 @@
-import {icon,$,num,fixed,esc} from './shared.js'
+import {icon,$,num,fixed,esc,efficiency,lossPower} from './shared.js'
 import {geometry,wireGeometry} from './geometry.js'
 import {chart} from './chart.js'
 
@@ -9,18 +9,24 @@ export function render(c,r,restart,initialView){
   const g=r.geometry, fusion=!!r.trace
   if(fusion)c={...c,...g.dimensions}
   const tiles=r.outputs.map((p,i)=>`<article class="metric port${i}"><label><i></i>Output ${i+1}</label><strong>${fixed(p)} <small>mW</small></strong><span>${p?fixed(10*Math.log10(p),2):'−∞'} dBm</span></article>`).join('')
-  const losses=Object.entries(r.budget)
+  const losses=Object.entries(r.budget).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])
+  const lost=losses.reduce((s,l)=>s+l[1],0)
+  const auto=g.automatic
+  const estimate=!auto?'Manual allowances':fusion?
+    'Taper estimate · '+num(auto.shoulderMm)+' mm per shoulder · '+num(c.waistRms)+' nm waist RMS':
+    'Polished estimate · '+num(c.roughness)+' nm RMS · '+num(c.correlation)+' µm correlation'
   $('#view').innerHTML=geometry()+`
     <div class="metrics">${tiles}
     <article class="metric"><label>${icon('split')}Splitting ratio</label><strong>${r.split==null?'—':fixed(r.split,1)+' <b>:</b> '+fixed(100-r.split,1)}</strong><div class="ratio" ${r.split==null?'hidden':''}><div style="width:${r.split||0}%"></div></div></article>
-    <article class="metric"><label>${icon('loss')}Excess loss</label><strong>${r.excess==null?'∞':fixed(r.excess)} <small>dB</small></strong><span>${fixed(r.efficiency,2)}% efficiency</span></article></div>
+    <article class="metric"><label>${icon('loss')}Excess loss</label><strong>${r.excess==null?'∞':fixed(r.excess)} <small>dB</small></strong><span class="power-efficiency">${efficiency(r.efficiency)} efficiency</span><span class="lost-power">${lossPower(lost)} lost</span></article></div>
     <div class="bottom"><article class="panel"><div class="row"><h2>${icon('sim',20)}${fusion?'Power propagation':'Port power'}</h2>
     ${fusion?'<select id="series" aria-label="Chart"><option>Guided power</option><option>Coupling κ</option></select>':''}</div>
     <div id="chart"></div>
     <p class="hint">${fusion?'Inside the join, before lumped losses. Drag to zoom, Shift + drag to pan.':'Power at the two external output ports. Transfer follows the selected polished-joint model.'}</p></article>
-    <article class="panel budget"><div class="row"><h2>${icon('meter',20)}Loss budget</h2><span>mW</span></div>
-    ${losses.map(([k,v])=>`<div class="loss"><span>${k}</span><div><i style="width:${100*v/Math.max(1e-12,...losses.map(l=>l[1]))}%"></i></div><b>${num(v,5)}</b></div>`).join('')}
-    <div class="row sum">Total lost <b>${num(losses.reduce((s,l)=>s+l[1],0),6)}</b></div></article></div>
+    <article class="panel budget"><div class="row"><h2>${icon('meter',20)}Loss budget</h2><span>${auto?'Automatic':'Manual'}</span></div>
+    ${losses.map(([k,v])=>`<div class="loss"><span>${k}</span><div><i style="width:${100*v/lost}%"></i></div><b>${lossPower(v)}</b></div>`).join('')}
+    <div class="row sum">Total lost <b>${lossPower(lost)}</b></div>
+    <p class="hint">${estimate}. ${auto?'Illustrative until checked against measurements.':''}</p></article></div>
     <article class="panel"><h2>${icon('info')}${r.model}</h2><p>Illustrative inputs · No experimental verification. ${r.warnings.map(esc).join(' ')}</p>
     ${g.phaseRad!=null?`<p>Mode overlap · ${num(g.cross,5)}% cross transfer · ${num(g.phaseRad,5)} rad</p>`:g.cross!=null?`<p>Interpolated cross transfer ${num(g.cross)}% · Other joint loss ${num(g.other)} dB</p>`:''}
     <div class="facts">${(fusion?[

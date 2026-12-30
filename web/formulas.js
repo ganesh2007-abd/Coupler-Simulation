@@ -34,6 +34,7 @@ function reference(c){
   </article>
   <article class="panel eq-reference">
     ${group('loss','Transmission & losses',transfer,'C = joint cross fraction')}
+    ${group('meter','Automatic manufacturing estimates',estimates,c.lossMode)}
     ${fused?fusedGroup+polishedGroup:polishedGroup+fusedGroup}
     ${group('fiber','Fiber properties, units & validation',fiber)}
   </article>`
@@ -52,12 +53,25 @@ const transfer=[
   ['Input B only','P₁ = P<sub>B</sub> G g₂ g₁ C &nbsp; · &nbsp; P₂ = P<sub>B</sub> G g₂² (1 − C)'],
   ['Incoherent inputs','Pⱼ = T<sub>jA</sub> P<sub>A</sub> + T<sub>jB</sub> P<sub>B</sub>'],
   ['Coherent inputs','Pⱼ = |M<sub>jA</sub> √P<sub>A</sub> + M<sub>jB</sub> √P<sub>B</sub> e<sup>iφ</sup>|² &nbsp; · &nbsp; Mⱼₖ = √(G gₖ gⱼ) Uⱼₖ'],
-  ['Fiber loss · dB','Dₖ = αₖ ℓₖ + D<sub>connector,k</sub> + D<sub>bend,k</sub> &nbsp; · &nbsp; ℓₖ = unprocessed length in km'],
+  ['Fiber loss · dB','Dₖ = αₖ ℓₖ + D<sub>connector,k</sub> + D<sub>bend,k</sub> + 2D<sub>end,k</sub> &nbsp; · &nbsp; ℓₖ = unprocessed length in km'],
   ['Ideal macrobend','L<sub>b</sub> = 2π R N &nbsp; · &nbsp; D<sub>bend</sub> = (10 / ln 10) γ L<sub>b</sub> &nbsp; · &nbsp; γ from LP₀₁ step-index bend model'],
   ['One lead per side','gₖ = 10<sup>−Dₖ / 20</sup>'],
-  ['Joint loss · dB','D = D<sub>radiation</sub> + D<sub>absorption</sub> + D<sub>other</sub> + D<sub>process</sub>'],
+  ['Joint loss · dB','D = D<sub>radiation</sub> + D<sub>absorption</sub> + D<sub>other</sub> + D<sub>process</sub> + ΣD<sub>automatic</sub>'],
   ['Joint transmission','G = (1 − R / 100) 10<sup>−D / 10</sup> &nbsp; · &nbsp; R = reflection in %'],
   ['Loss at each stage','ΔP = P<sub>before</sub> (1 − stage transmission)']
+]
+
+const estimates=[
+  ['One mated end','D = −10 log₁₀(T<sub>spot</sub> T<sub>align</sub> T<sub>gap</sub> T<sub>faces</sub>) · W = w² + b²'],
+  ['Mode & alignment','T<sub>spot</sub> = (2wb/W)² · T<sub>align</sub> = exp[−2d²/W − (knwb sin θ)²/(2W)]'],
+  ['Air gap','T<sub>gap</sub> = 1/[1 + (2g/kW)²] · T<sub>faces</sub> = [1 − ((n−1)/(n+1))²]² for g &gt; 0'],
+  ['Two taper shoulders','D = −20 log₁₀(|a₀₁|²) · a₀₁ from radial LP₀₁/LP₀₂ propagation over one shoulder'],
+  ['Block arc','L = 2R asin(span / 2R) · D = 10γL / ln 10'],
+  ['Roughness spectrum','S(q) = 2σ²L<sub>c</sub> / [1 + (qL<sub>c</sub>)²] · k = 2π/λ'],
+  ['Scatter depth','τ = k⁴ ∫(Δε)² I dz ∫S(β − kn cos θ)dθ / (8πβ)'],
+  ['Backscatter depth','τ = [k²/(2β)]² S(2β) ∫(Δε)² I² dz'],
+  ['Absorption depth','τ = 4π kᵢ L<sub>effective</sub>/λ · D = 10τ / ln 10'],
+  ['Bulk attenuation','D = (α₁ L₁ + α₂ L₂)/2 · joint lengths in km']
 ]
 
 const fusion=[

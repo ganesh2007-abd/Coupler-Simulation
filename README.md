@@ -42,6 +42,8 @@ The service binds only to loopback. No cloud account, Node build, external fonts
 
 ## First experiment
 
+**Manufacturing losses** starts in **Automatic** for new designs. Measure the taper shoulder length for fusion, or the surface finish and block geometry for polishing. Select **Mated ends** only if the test includes connectors. The results show optical efficiency to five decimal places and the lost power. Select **Manual** to turn off the additional estimates. Existing runs saved before v1.4 open in Manual mode. See [loss assumptions and measurement guide](docs/AUTOMATIC_LOSSES.md).
+
 Choose **Set parameters** on the overview to configure the device, or **Open studio** to see the default simulation. **3D lab** opens the current joint in a larger viewer. The workspaces share your setup during the session. Use **Save run** to keep a result across reloads. Click the Coupler Studio logo to return to the overview, where **Methods** opens either manufacturing animation.
 
 **Light playback.** Click **Run simulation** to launch a pulse from the active inputs in the top view. The two numbers beside the scrubber follow the brightest pulse, cyan for fiber 1 and amber for fiber 2. Pause, replay, drag the slider or adjust the speed. **Loss markers** toggles the three regional callouts. Select **Largest loss** to inspect each contribution on both fibers. The section view is static. When reduced motion is enabled, press Play to start.

@@ -36,6 +36,15 @@ test('manufacturing meters include simulated bend loss before the final frame',(
   }
 })
 
+test('automatic joint dB is included at intermediate manufacturing positions',()=>{
+  const r={...result,geometry:{...result.geometry,automatic:{joint:{scattering:.3,absorption:.1}}}}
+  for(const method of ['fusion','polish']){
+    const mid=processOptics({...base,method},r).at(.5)
+    near(mid.excess,.7)
+    near(mid.outputs[0]+mid.outputs[1]+mid.jointLoss,1)
+  }
+})
+
 test('polished approach uses calibrated endpoint and keeps transfer separate from loss',()=>{
   const c={...base,method:'polish',radiation:0,connector2:2}
   const r={...result,flow:{...result.flow,leadGain:[1,gain]},geometry:{...result.geometry,cross:40,other:1}}

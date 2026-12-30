@@ -3,6 +3,8 @@ export const all=s=>[...document.querySelectorAll(s)]
 export const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 export const num=(x,d=3)=>x==null?'—':Math.abs(x)>0 && Math.abs(x)<10**(-d)?x.toExponential(2):(+x.toFixed(d)).toString()
 export const fixed=(x,d=3)=>x==null?'—':x!==0 && Math.abs(x)<10**(-d)?x.toExponential(2):x.toFixed(d)
+export const efficiency=x=>x<100&&x.toFixed(5)==='100.00000'?'>99.99999%':fixed(Math.min(100,x),5)+'%'
+export const lossPower=p=>p===0?'0 mW':p>=1?num(p,5)+' mW':p>=.001?num(p*1000,4)+' µW':num(p*1e6,3)+' nW'
 export const icons={
   formulas:'M19 7V4H5l8 8-8 8h14v-3',
   sim:'M2 12h5l3-9 4 18 3-9h5',

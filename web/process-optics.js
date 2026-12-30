@@ -38,7 +38,8 @@ export function processOptics(c,r){
   const {entry,launch,leadGain}=r.flow
   const fusion=c.method==='fusion'
   const coarse=fusion&&r.warnings.some(w=>w.includes('Axial sampling'))
-  const other=(r.geometry.other??c.other)+(r.geometry.processDb??0)
+  const automatic=Object.values(r.geometry.automatic?.joint??{}).reduce((a,b)=>a+b,0)
+  const other=(r.geometry.other??c.other)+(r.geometry.processDb??0)+automatic
   function at(f){
     if(coarse&&f>0&&f<1)return null
     const end=f===1

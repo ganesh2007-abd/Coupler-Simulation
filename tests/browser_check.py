@@ -48,6 +48,29 @@ def check(page):
     page.set_viewport_size(dict(width=1280,height=720))
     ready()
     assert page.input_value('[name="power1"]')=="2"
+    assert page.is_visible('.lossMode [data-value="Automatic"].active')
+    page.fill('[name="power1"]',"10")
+    click("#run")
+    ready()
+    for method, term in (("fusion","Taper mode leakage"),("polish","Surface scattering")):
+        click(f'[data-value="{method}"]')
+        ready()
+        assert term in page.inner_text(".budget")
+        assert "µW" in page.inner_text(".lost-power")
+        estimated = float(page.inner_text(".power-efficiency").split("%")[0])
+        click('[data-value="Manual"]')
+        ready()
+        assert term not in page.inner_text(".budget")
+        assert estimated < float(page.inner_text(".power-efficiency").split("%")[0]) < 100
+        click('[data-value="Automatic"]')
+        ready()
+        assert float(page.inner_text(".power-efficiency").split("%")[0]) == estimated
+    page.select_option('[name="ends"]',"Mated ends")
+    ready()
+    page.fill('[name="endGap"]',"2")
+    click("#run")
+    ready()
+    assert "End reflection" in page.inner_text(".budget")
     click("#reset")
     ready()
     # Exercise the optional measured joint allowance in the loss callouts.
@@ -214,6 +237,11 @@ def check(page):
     click('nav button:has-text("Lab validation")')
     page.check('[name="fitLength"]')
     page.fill("textarea","id,set,wave_nm,input_mw,out1_mw,out2_mw\na,calibration,1550,1,.5,.4\nb,validation,1550,1,.5,.4")
+    click("#workflow .primary")
+    # A short 1 mm taper predicts less transmission than this calibration.
+    # Fitting would require gain. Keep the rejection, then try a passive fit.
+    page.wait_for_selector('#error:has-text("requires gain")')
+    page.fill("textarea","id,set,wave_nm,input_mw,out1_mw,out2_mw\na,calibration,1550,1,.2,.15\nb,validation,1550,1,.2,.15")
     click("#workflow .primary")
     page.wait_for_selector("#usefit")
     assert "1 of 1" in page.inner_text("#analysis")
