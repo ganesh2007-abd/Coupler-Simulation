@@ -2,7 +2,7 @@ import pytest
 from optics.studies import measurements, study
 
 HEADER = "id,set,wave_nm,input_mw,out1_mw,out2_mw\n"
-C = dict(method="polish", atten1=0,atten2=0,connector1=0,connector2=0,radiation=0)
+C = dict(method="polish", lossMode="Manual", atten1=0,atten2=0,connector1=0,connector2=0,radiation=0)
 
 
 def test_calibrate_held_out():

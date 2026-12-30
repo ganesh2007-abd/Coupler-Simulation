@@ -16,7 +16,7 @@ from optics.taper import length_bias
 
 
 # Reference powers are normalized to 1 mW. No unreported losses are added.
-BASE = dict(ports="2×2", launch="A", power1=1., connector1=0., connector2=0.,
+BASE = dict(lossMode="Manual", ports="2×2", launch="A", power1=1., connector1=0., connector2=0.,
             atten1=0., atten2=0., radiation=0., profile="Uniform", detune=0.)
 
 

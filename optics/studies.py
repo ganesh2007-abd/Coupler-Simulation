@@ -11,6 +11,18 @@ from .taper import length_bias
 
 def axes(c):
     common = ["length1","length2","radiation","bend1","connector2","other"]
+    physical = []
+    if c["lossMode"] == "Automatic" and not (c["method"]=="polish" and c["curve"]):
+        physical = ["jointExtinction","correlation"]
+        if c["ends"]=="Mated ends":
+            physical += ["endOffset","endTilt","endGap","matingMfd"]
+        if c["method"]=="fusion":
+            physical += ["waistRms"]
+            if not c["profile"].endswith("taper"):
+                physical.append("shoulder")
+        else:
+            physical += ["roughness","film","filmExtinction","wave"]
+    common = physical + common
     if c["method"] == "polish":
         if c["curve"]:
             return [c["curve"]["axis"]] + common[:-1]
@@ -118,8 +130,11 @@ def measurements(params, data, fit_length=False):
             samples = calibration.setdefault(setup[axis] if axis else 0,[])
             if c["method"]=="polish":
                 # Undo port-dependent gains before estimating the symmetric ratio.
-                u = a/simulate(base | dict(cross=0),trace=False)["outputs"][0]
-                v = b/simulate(base | dict(cross=100),trace=False)["outputs"][1]
+                through = simulate(base | dict(cross=0),trace=False)["outputs"][0]
+                cross = simulate(base | dict(cross=100),trace=False)["outputs"][1]
+                if min(through,cross) <= 0:
+                    raise ValueError("Both output paths must have positive transmission.")
+                u, v = a/through, b/cross
                 samples.append([u+v,v])
             elif fit_length:
                 reference_run = simulate(base | dict(lengthBias=0), trace=False)
@@ -131,6 +146,8 @@ def measurements(params, data, fit_length=False):
                 samples.append([u+v,v])
             else:
                 predicted = sum(simulate(base,trace=False)["outputs"])
+                if predicted <= 0:
+                    raise ValueError("A calibration requires positive predicted output.")
                 samples.append([(a+b)/predicted,0])
     if not meters:
         raise ValueError("Enter readings below the header.")

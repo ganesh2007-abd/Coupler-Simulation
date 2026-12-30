@@ -4,7 +4,7 @@ from optics.studies import measurements
 
 
 def test_polish_modal_sensitivity_and_loss_budget():
-    p = dict(method="polish", polishModel="Mode overlap", r1=180, r2=180,
+    p = dict(lossMode="Manual", method="polish", polishModel="Mode overlap", r1=180, r2=180,
              medium=1.444, angle=0, gap=.3, film=.15, adhesive=1.44)
     base = simulate(p)
     phase = base["geometry"]["phaseRad"]
@@ -54,7 +54,7 @@ def test_constant_zone_pull_precedence_and_invalid_dimensions():
 
 
 def test_furnace_rate_and_ambient_effects_require_coefficients():
-    p = dict(solver="Specified κ", join=1, kappa=.4, speed=.3, speedRef=.2,
+    p = dict(lossMode="Manual", solver="Specified κ", join=1, kappa=.4, speed=.3, speedRef=.2,
              furnace=1300, heatRef=1200, temperature=30)
     base = simulate(p)
     assert base["split"] == simulate(p | dict(speed=.7, furnace=1400))["split"]

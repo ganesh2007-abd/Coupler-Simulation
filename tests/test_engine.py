@@ -3,7 +3,7 @@ import pytest
 from optics.engine import simulate, mw
 from optics.modes import supermodes, silica
 
-IDEAL = dict(solver="Specified κ", kappa=np.pi/4, join=1, radiation=0,
+IDEAL = dict(lossMode="Manual", solver="Specified κ", kappa=np.pi/4, join=1, radiation=0,
              connector1=0, connector2=0, atten1=0, atten2=0)
 
 

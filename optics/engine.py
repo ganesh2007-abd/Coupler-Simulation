@@ -9,6 +9,7 @@ from .geometry import polished, polished_phase
 from .modes import lead, supermodes, silica
 from .taper import process_response, taper_profile
 from .losses import macrobend
+from .manufacturing import estimate
 
 
 def loss(ratio):
@@ -103,7 +104,7 @@ def simulate(params=None, *, trace=True, steps=240):
         if c["profile"] in ("Exponential taper","Hot-zone taper") and c["transition"]:
             profile = taper_profile(c, scale)
             model = "Exponential taper · local supermodes"
-            warnings.append("Symmetric exponential transitions with constant relative fusion. Assumes adiabatic evolution and omits residual cores.")
+            warnings.append("Symmetric exponential transitions. The coupling phase uses local waist modes, separate from taper leakage.")
             if c["profile"]=="Hot-zone taper":
                 warnings.append("Constant hot-zone estimate. Explicit pull takes priority over speed × time.")
         elif c["profile"] != "Uniform":
@@ -162,6 +163,9 @@ def simulate(params=None, *, trace=True, steps=240):
             warnings.append(f"Interpolated in {axis} between supplied calibration samples. Reverse launch assumes symmetric transfer.")
         else:
             warnings.append("Cross transfer is a supplied power fraction, not predicted from the cut. Re-measure after geometry, wavelength or polarization changes.")
+        if c["lossMode"]=="Automatic" and c["scatterRate"]:
+            process_db = c["scatterRate"]*(c["roughness"]/1000)**2
+            warnings.append("Calibrated scatter slope replaces automatic roughness scattering and backscatter.")
         if active == "Coherent":
             warnings.append("Coherent outputs assume a symmetric quadrature phase. Power-only measurements cannot establish phase.")
         if "phaseRad" in geometry:
@@ -200,6 +204,14 @@ def simulate(params=None, *, trace=True, steps=240):
         "Connectors": np.array([c["connector1"], c["connector2"]]),
         "Bending": bend_estimates + np.array([c["bend1"], c["bend2"]]),
     }
+    extra_paths, joint_db, details = estimate(c, leads, geometry, warnings)
+    paths.update({name:np.array(values) for name,values in extra_paths.items()})
+    if c["lossMode"]=="Automatic":
+        if any(c[k] for k in ("connector1","connector2","bend1","bend2","radiation",
+                              "absorption","reflection","other")) or process_db:
+            warnings.append("Additional measured or fitted losses are active. Do not count the same mechanism twice.")
+        if trace:
+            geometry["automatic"] = dict(paths=extra_paths, joint=joint_db, **details)
 
     # Retain the same per-channel debits for the diagram and the global
     # budget. A lead's loss is known in aggregate, not at a particular z.
@@ -235,6 +247,7 @@ def simulate(params=None, *, trace=True, steps=240):
                ("Other joint loss", 10**(-c["other"]/10))]
     if process_db:
         factors.append(("Process loss" if fusion else "Surface scattering", 10**(-process_db/10)))
+    factors.extend((name, 10**(-db/10)) for name, db in joint_db.items())
     for name, factor in factors:
         debit("joint", name, output, factor)
         output *= factor

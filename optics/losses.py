@@ -2,7 +2,7 @@
 from math import exp, log, pi, sqrt
 
 from scipy.integrate import quad
-from scipy.special import j0, k0, k1
+from scipy.special import j0, k0e, k1e
 
 
 def macrobend(core_um, ncore, nclad, wavelength_nm, neff, radius_mm, turns):
@@ -24,11 +24,13 @@ def macrobend(core_um, ncore, nclad, wavelength_nm, neff, radius_mm, turns):
         return dict(lossDb=0., gamma=0., cladFraction=0., bentLengthMm=0.)
     # Divide both radial integrals by a². Continuous LP01 field at r=a.
     inside = quad(lambda t: (j0(u*t)/j0(u))**2*t, 0, 1)[0]
-    outside = quad(lambda t: (k0(w*t)/k0(w))**2*t, 1, max(20., 30./w))[0]
+    outside = quad(lambda t: (exp(-w*(t-1))*k0e(w*t)/k0e(w))**2*t, 1, 1+30./w)[0]
     clad_fraction = outside/(inside+outside)
     radius_um = radius_mm*1000
-    denominator = k1(w)**2-k0(w)**2
-    exponent = -4*delta*w**3*radius_um/(3*a*v*v)
+    denominator = k1e(w)**2-k0e(w)**2
+    exponent = 2*w-4*delta*w**3*radius_um/(3*a*v*v)
+    if exponent > 700:
+        raise ValueError("Bend too tight for the step-index approximation.")
     gamma = (sqrt(pi)*clad_fraction/(4*a*denominator)
              * exp(exponent)/(w*sqrt(w*radius_um/a+v*v/(2*delta*w))))
     bent_length_mm = 2*pi*radius_mm*turns

@@ -2,6 +2,8 @@
 from math import isfinite, exp
 
 CHOICES = {
+    "lossMode": ["Automatic", "Manual"],
+    "ends": ["Bare leads", "Mated ends"],
     "method": ["fusion", "polish"], "ports": ["1×2", "2×2"],
     "launch": ["A", "B", "Coherent", "Incoherent"],
     "solver": ["Waist modes", "Specified κ"],
@@ -22,7 +24,14 @@ FIELDS = {
     "detune": (0, -1000, 1000, "rad/mm"),
     "angle": (90, 0, 180, "°"), "offset": (0, -5000, 5000, "µm"),
     "gap": (0, 0, 100, "µm"), "film": (0, 0, 100, "µm"),
-    "adhesive": (1.45, 1, 3, ""), "roughness": (0, 0, 10000, "nm"),
+    "adhesive": (1.45, 1, 3, ""), "roughness": (10, 0, 10000, "nm"),
+    "correlation": (0.2, .001, 100, "µm"),
+    "filmExtinction": (0, 0, 1, ""),
+    "jointExtinction": (0, 0, .01, ""),
+    "waistRms": (0, 0, 1000, "nm"),
+    "shoulder": (10, .01, 500, "mm"),
+    "endOffset": (0, 0, 50, "µm"), "endTilt": (0, 0, 15, "°"),
+    "endGap": (0, 0, 500, "µm"), "matingMfd": (0, 0, 200, "µm"),
     "cross": (10, 0, 100, "%"),
     "scatterRate": (0, 0, 10000, "dB/µm²"),
     "thermo": (0, -1000, 1000, "10⁻⁶/K"),
@@ -59,6 +68,9 @@ CURVE_AXES = ("r1","r2","depth1","depth2","angle","gap","offset","film","roughne
 def reference(c, axis):
     keys = set(CURVE_AXES) | {"medium","adhesive","material","temperature","polarization","dispersion"}
     keys.update(k+i for k in ("core","clad","ncore","nclad") for i in "12")
+    if c["lossMode"] == "Automatic":
+        keys.update(("lossMode","correlation","filmExtinction","jointExtinction","ends","endOffset",
+                     "endTilt","endGap","matingMfd","scatterRate"))
     return {key:c[key] for key in sorted(keys-{axis})}
 
 
